@@ -2,6 +2,9 @@
 import { NODES, NODE, AREAS, DAILIES, PLANES, PLANE } from './data.js';
 export const fresh = () => ({ v: 1, money: 0, lv: {}, area: 0, open: 1, bossHp: {}, best: [0, 0, 0, 0], runs: 0, daily: null, streak: 0, wUp: false, autofire: false, mute: false, won: false, plane: 'tub', planes: ['tub'], research: null, rp: {}, spare: 0, xp: {} });
 
+// A new game. Sound and control choices stay, everything earned goes.
+export const restart = s => load({ ...fresh(), mute: s.mute, wUp: s.wUp, autofire: s.autofire });
+
 export function load(raw) {
   const s = fresh();
   if (raw && raw.v === 1) {

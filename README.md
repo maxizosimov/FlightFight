@@ -30,6 +30,7 @@ Phones get a stick and buttons.
 - Three upgrade trees (Distance, Shooting, Tricks), plus combos that need two of them.
 - Flights earn research. Research unlocks the next plane and gold buys it. Rank 3 and up needs two planes from the rank below.
 - Three daily challenges, one per playstyle, change at local midnight. Finishing all three builds a streak.
+- Restart game (in Settings and on the pause screen) erases all progress after a confirmation and keeps your settings.
 - Hits and bad landings never end a flight early. Bosses can be shot, out-tricked or outrun.
 
 ## Code

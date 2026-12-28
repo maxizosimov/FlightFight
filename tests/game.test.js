@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Flight, stats, TUNING, loadGrade, rampHeight, OUTRUN } from '../js/flight.js';
 import { NODES, NODE, AREAS, PLANES, ROLES, DAILIES } from '../js/data.js';
-import { load, buy, price, settle, missing, setResearch, buyPlane, planeNeeds, mastery, researched, refreshDaily } from '../js/progress.js';
+import { load, restart, fresh, buy, price, settle, missing, setResearch, buyPlane, planeNeeds, mastery, researched, refreshDaily } from '../js/progress.js';
 import { flyOnce } from './bot.js';
 
 const airborne = (save = load(null), seed = 5) => { const f = new Flight(save, seed); let n = 0; while (f.phase !== 'air' && n++ < 3000) f.step({ load: f.power < f.S.sweet, y: 1 }); f.world = () => {}; return f; };
@@ -63,6 +63,10 @@ test('each plane beats the one before it at its job', () => { for (const p of PL
 test('version 1 saves and damaged saves load', () => {
   let s = load({ v: 1, money: 100, lv: { band: 2, scatter: 1, spin: 2 }, weapon: 'scatter', contracts: [{}], bossHp: { 0: 9e9 }, open: 2, area: 1, planes: ['tub', 'guns1'], plane: 'guns1' }); assert.equal(s.lv.band, 2); assert.equal(s.money, 280); assert.equal(s.plane, 'guns1'); assert.equal(s.open, 2); assert.equal(s.bossHp[0], AREAS[0].bossHp); assert.equal(s.daily.items.length, 3);
   s = load({ v: 1, money: NaN, lv: { band: 99 }, area: 9, open: 7, plane: 'x', planes: ['nope'] }); assert.equal(s.money, 0); assert.equal(s.lv.band, NODE.band.max); assert.ok(s.area < AREAS.length); assert.equal(s.plane, 'tub');
+});
+test('restart erases progress and keeps settings', () => {
+  const s = load({ v: 1, money: 900, lv: { band: 3 }, open: 3, area: 2, runs: 9, best: [9, 9, 9, 0], planes: ['tub', 'guns1'], plane: 'guns1', rp: { guns1: 50 }, xp: { guns1: 9 }, spare: 5, won: true, streak: 4, bossHp: { 1: 5 }, mute: true, wUp: true, autofire: true }), r = restart(s), { daily } = r;
+  assert.deepEqual(r, load({ ...fresh(), daily, mute: true, wUp: true, autofire: true })); assert.equal(r.money + r.runs + r.streak, 0); assert.deepEqual(r.planes, ['tub']); assert.ok(daily.items.every(i => i.have === 0));
 });
 test('every flight ends, even with everything maxed', () => { for (const plane of ['tub', 'dist5', 'tricks5']) { const s = load(null); s.open = 4; s.area = 3; s.planes.push(plane); s.plane = plane; for (const n of NODES) s.lv[n.id] = n.max; const f = flyOnce(s, 2); assert.ok(f.over, plane + ' still flying at ' + f.t); assert.ok(f.t < 420, plane + ' ' + f.t); } });
 test('even a bad, hands-off first launch affords an upgrade', () => { for (let i = 0; i < 20; i++) { const s = load(null), f = new Flight(s, i); while (f.phase === 'load') f.step({ load: f.power < 0.1 + i / 22 }); let n = 0; while (!f.over && n++ < 20000) f.step({}); settle(s, f.result()); assert.ok(s.money >= 25, `seed ${i}: ${s.money}`); } });

@@ -113,7 +113,7 @@ body.touch #hint{bottom:auto;top:27%}body.touch #load{bottom:184px}
 @media(max-height:520px) and (orientation:landscape){
   #shop{inset:6px 6px 6px auto;width:74vw;padding:8px 12px;gap:6px}h1,#areas small{display:none}
   header #money{position:absolute;right:16px;top:18px;font-size:22px}#areas{margin-right:120px}
-  #detail{min-height:44px;margin-right:112px}#detail p+p:not(.need){display:none}#detail h2{font-size:18px}#detail p{font-size:13px}.go{font-size:17px;padding:6px 12px}
-  footer{position:absolute;right:12px;bottom:8px;width:104px}footer #settings{display:none}#fly{min-height:44px;font-size:22px}
+  #detail{min-height:44px;margin-right:192px}#detail p+p:not(.need){display:none}#detail h2{font-size:18px}#detail p{font-size:13px}.go{font-size:17px;padding:6px 12px}
+  footer{position:absolute;right:12px;bottom:8px;width:104px}footer{width:auto}footer #settings{padding:6px 10px}#fly{min-height:44px;font-size:22px;width:92px}
   body.touch #hint{top:44%}#tree{padding:8px;min-height:0}body.touch #dials{top:58px}body.touch #dials b{font-size:24px}
 }

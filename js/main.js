@@ -1,7 +1,7 @@
 // Input, screens and the game loop.
 import { AREAS, NODES, NODE, ROLES, PLANES, PLANE } from './data.js';
 import { Flight, DT, TUNING, OUTRUN, TRICKS, clamp } from './flight.js';
-import { load, level, price, missing, canBuy, buy, affordable, dailyText, refreshDaily, settle, fresh, owns, planeNeeds, researched, setResearch, canBuyPlane, buyPlane, mastery } from './progress.js';
+import { load, level, price, missing, canBuy, buy, affordable, dailyText, refreshDaily, settle, restart, owns, planeNeeds, researched, setResearch, canBuyPlane, buyPlane, mastery } from './progress.js';
 import { World } from './scene.js';
 import { Sheet } from './sheet.js';
 import { play, wake, sound, flightSound } from './audio.js';
@@ -85,8 +85,13 @@ $('turnClose').addEventListener('click', () => { hangar(); world.setPlane(pick);
 $('moveBtn').addEventListener('click', () => { turn.moving = !turn.moving; $('moveBtn').textContent = turn.moving ? 'Hold still' : 'Move parts'; });
 const KEYHELP = () => `<div class="keys"><b>A D or arrows</b><span>Steer</span><b>W S or arrows</b><span>${save.wUp ? 'W nose up, S nose down' : 'S nose up, W nose down'}</span><b>Space</b><span>Load the launch, then hold it to accelerate down the ramp (S brakes). In the air it fires</span><b>E</b><span>Barrel roll, always free</span>${TRICKS.slice(1).map(t => `<b>${t[2]}</b><span>${t[0]}${level(save, 'stunt') >= t[3] ? '' : ', unlocks at Stunt school level ' + t[3]}</span>`).join('')}<b>Shift</b><span>Afterburner, burns fuel faster</span><b>Q</b><span>Airbrake</span><b>Esc</b><span>Pause</span></div>`;
 function settings() {
-  $('sheet').innerHTML = `<h2 id="sheetTitle">Settings</h2>${KEYHELP()}<div class="stack"><button id="soundBtn">${save.mute ? 'Sound is off' : 'Sound is on'}</button><button id="invBtn">${save.wUp ? 'W is nose up, S is nose down' : 'S is nose up, W is nose down'}</button><button id="autoBtn">Fighter jet auto-fire is ${save.autofire ? 'on' : 'off'}</button><button id="wipe">Erase all progress</button><button id="shut" class="go">Done</button></div>`;
+  $('sheet').innerHTML = `<h2 id="sheetTitle">Settings</h2>${KEYHELP()}<div class="stack"><button id="soundBtn">${save.mute ? 'Sound is off' : 'Sound is on'}</button><button id="invBtn">${save.wUp ? 'W is nose up, S is nose down' : 'S is nose up, W is nose down'}</button><button id="autoBtn">Fighter jet auto-fire is ${save.autofire ? 'on' : 'off'}</button><button id="restart">Restart game</button><button id="shut" class="go">Done</button></div>`;
   $('sheet').hidden = false; $('shut').focus();
+}
+
+function askRestart() {
+  $('sheet').innerHTML = `<h2 id="sheetTitle">Restart the whole game?</h2><p>You start again from the first flight. Your gold, upgrades, planes, research, areas, records and daily streak are erased. This can't be undone.</p><p>Your sound and control settings stay.</p><div class="row"><button id="restartNo">Keep playing</button><button id="restartYes" class="go">Restart</button></div>`;
+  $('sheet').hidden = false; $('restartNo').focus();
 }
 
 // ---------- flight ----------
@@ -103,23 +108,24 @@ function finish() {
   const q = res.research; if (q.done) { tab = 'planes'; pick = q.target.id; }
   const study = `<p class="${q.done ? 'new' : ''}">${q.done ? q.target.name + ' is researched. You can buy it now.' : `+${num(q.gained)} research${q.half ? ' (half, other plane line)' : ''}${q.target ? ', ' + q.target.name + ' ' + q.have + '/' + q.target.rp : ', saved until you pick a plane'}`}</p>${q.mastered ? `<p>${PLANE[save.plane].name} reached mastery ${q.mastered}.</p>` : ''}`;
   const left = flight.boss && !r.bossDown ? `<p class="new">${flight.area.boss} has ${Math.max(1, Math.ceil(r.bossHp / flight.area.bossHp * 100))}% health left. The damage stays for your next flight.</p>` : '';
-  $('sheet').innerHTML = `<h2 id="sheetTitle">${r.bossDown ? flight.area.boss + ' is beaten' : (res.record ? 'New best, ' : 'Flew ') + num(Math.floor(r.count.dist)) + ' m'}</h2>${res.unlocked ? `<p class="new">${res.unlocked} is open, with better pay and new upgrades.</p>` : save.won && r.bossDown && r.area === 3 ? '<p class="new">You beat the whole game. Keep flying to max out every tree.</p>' : ''}${left}<dl>${res.lines.map(l => `<dt>${esc(l[0])}</dt><dd>${num(l[1])}</dd>`).join('')}<dt class="sum">Earned</dt><dd class="sum">${num(res.total)}</dd></dl>${study}<div class="row"><button id="again">Fly again</button><button id="toShop" class="go">Upgrade</button></div>`;
+  $('sheet').innerHTML = `<h2 id="sheetTitle">${r.bossDown ? flight.area.boss + ' is beaten' : (res.record ? 'New best, ' : 'Flew ') + num(Math.floor(r.count.dist)) + ' m'}</h2>${res.unlocked ? `<p class="new">${res.unlocked} is open, with better pay and new upgrades.</p>` : save.won && r.bossDown && r.area === 3 ? '<p class="new">You beat the whole game. Keep flying to max out every tree, or start over.</p><div class="stack"><button id="restart">Restart game</button></div>' : ''}${left}<dl>${res.lines.map(l => `<dt>${esc(l[0])}</dt><dd>${num(l[1])}</dd>`).join('')}<dt class="sum">Earned</dt><dd class="sum">${num(res.total)}</dd></dl>${study}<div class="row"><button id="again">Fly again</button><button id="toShop" class="go">Upgrade</button></div>`;
   $('sheet').hidden = false; $('toShop').focus(); if (r.bossDown || res.record) play('win');
 }
 function pause() {
   if (mode !== 'fly') return; mode = 'pause'; for (const k in keys) keys[k] = false; touch.fire = touch.boost = false;
-  $('sheet').innerHTML = `<h2 id="sheetTitle">Paused</h2>${KEYHELP()}<div class="row"><button id="quit">End flight</button><button id="resume" class="go">Resume</button></div>`; $('sheet').hidden = false; $('resume').focus();
+  $('sheet').innerHTML = `<h2 id="sheetTitle">Paused</h2>${KEYHELP()}<div class="row"><button id="quit">End flight</button><button id="resume" class="go">Resume</button></div><div class="stack"><button id="restart">Restart game</button></div>`; $('sheet').hidden = false; $('resume').focus();
 }
 $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const id = b.id;
   if (id === 'again') takeoff(); if (id === 'toShop') hangar(); if (id === 'quit') flight.phase === 'load' || flight.phase === 'ramp' ? hangar() : finish();
   if (id === 'resume') { mode = 'fly'; $('sheet').hidden = true; b.blur(); } if (id === 'shut') { $('sheet').hidden = true; $('settings').focus(); }
   if (id === 'soundBtn') { save.mute = sound.muted = !save.mute; store(); settings(); } if (id === 'invBtn') { save.wUp = !save.wUp; store(); settings(); } if (id === 'autoBtn') { save.autofire = !save.autofire; store(); settings(); }
-  if (id === 'wipe') { if (b.dataset.sure) { save = load(fresh()); sound.muted = false; store(); tab = 'planes'; sel = 'band'; pick = 'tub'; hangar(); } else { b.dataset.sure = 1; b.textContent = 'Press again to erase everything'; } }
+  if (id === 'restart') askRestart(); if (id === 'restartNo') { if (mode === 'pause') { mode = 'fly'; pause(); } else if (mode === 'result') hangar(); else settings(); }
+  if (id === 'restartYes') { save = restart(save); store(); tab = 'planes'; sel = 'band'; pick = 'tub'; hangar(); $('tree').scrollTo(0, 0); $('fly').focus(); }
 });
 $('pause').addEventListener('click', pause); addEventListener('blur', pause); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('keydown', e => {
-  if (e.code === 'Escape' && mode === 'turn') return $('turnClose').click(); if (e.code === 'Escape' && mode === 'pause') return $('resume').click();
+  if (e.code === 'Escape' && mode === 'turn') return $('turnClose').click(); if (e.code === 'Escape' && $('restartNo') && !$('sheet').hidden) return $('restartNo').click(); if (e.code === 'Escape' && mode === 'pause') return $('resume').click();
   if (mode !== 'fly' || e.ctrlKey || e.metaKey) return; if (/^(Space|Arrow|Tab)/.test(e.code)) e.preventDefault(); if (e.repeat) return;
   keys[e.code] = true; const tr = TRICKS.findIndex(t => e.code === 'Key' + t[2]); if (tr >= 0) trickTap = tr; if (e.code === 'Escape' || e.code === 'KeyP') pause();
 });
