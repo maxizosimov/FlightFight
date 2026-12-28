@@ -1,6 +1,6 @@
 # Flight Fight
 
-A launch-and-upgrade arcade game. Set the angle and power, let the flying bathtub do the flying, shoot things down for gold and spend it in three skill trees.
+A 3D launch-and-upgrade flying game seen from behind the plane. Drive down the ramp, hit the boost pads, fly as far as you can, and spend gold and research on planes and three skill trees.
 
 ## Play
 
@@ -8,30 +8,38 @@ A launch-and-upgrade arcade game. Set the angle and power, let the flying bathtu
 npm start
 ```
 
-Then open http://localhost:8080. There is nothing to install or build.
+Then open http://localhost:8080. There is nothing to install or build. It needs a browser with WebGL 2.
 
-| | Mouse | Touch | Keyboard |
-|---|---|---|---|
-| Aim the launch | Point | Drag | Up / Down |
-| Charge and launch | Hold, let go in the yellow zone | Same | Space |
-| Shoot | Hold | Hold | F (nearest target) |
-| Trick | Right click or button | Button | Space |
+| Key | On the ramp | In the air |
+|---|---|---|
+| A D or Left Right | Steer | Bank and turn |
+| W S or Up Down | Accelerate, brake | Nose up, nose down (can be swapped in Settings) |
+| Space | Load the launch, let go in the yellow zone | Fire at the locked target |
+| E | | Trick |
+| Shift | | Afterburner |
+| Q | Brake | Airbrake |
+| Esc | Pause | Pause |
+
+Phones get a stick and buttons.
 
 ## How it fits together
 
-- The core skill is the launch. The best angle and the perfect moment move as speed, wings, weight and engine change.
-- Nothing ends a flight early. Hits cost speed and bad landings pay less.
-- Planes come in three lines: Fighters, Heavies and Stunt planes. Flights earn research, research unlocks the next plane, gold buys it. Rank 3 and up needs two planes from the rank below, and flying a plane builds its mastery.
-- Three upgrade trees (Distance, Shooting, Tricks) plus combo upgrades that need two of them. Every level in a tree also pays 1.5% more for that style.
-- Each boss can be shot down, out-tricked, or outrun. Damage carries over between flights.
+- Each plane line does one job for you. Fighter jets fire by themselves, turboprops do a trick through every ring, strike planes hold the best glide.
+- Three upgrade trees (Distance, Shooting, Tricks), plus combos that need two of them.
+- Flights earn research. Research unlocks the next plane and gold buys it. Rank 3 and up needs two planes from the rank below.
+- Three daily challenges, one per playstyle, change at local midnight. Finishing all three builds a streak.
+- Hits and bad landings never end a flight early. Bosses can be shot, out-tricked or outrun.
 
 ## Code
 
-- `js/data.js`: areas, enemies, weapons, upgrades and contracts, planes. Tune the game here.
-- `js/sim.js`: the simulation, with no browser code.
+- `js/flight.js`: the flight model. `TUNING` at the top holds the flight feel, camera, contrails and engine sound numbers.
+- `js/data.js`: areas, enemies, upgrades, planes, daily challenges and prices.
 - `js/progress.js`: saves, shop rules and payouts.
-- `js/render.js`, `js/main.js`, `js/audio.js`: drawing, input and screens, sound.
-- `tests/bot.js`: an autopilot that plays whole campaigns in each playstyle.
+- `js/terrain.js`: the terrain height function, in JavaScript for physics and GLSL for drawing. Keep both the same.
+- `js/scene.js`: terrain, air, clouds, effects, camera and the quality governor that aims for 60 FPS.
+- `js/aircraft.js`: the three procedural airframes. `js/sheet.js`: the turnaround sheet behind Inspect.
+- `js/main.js`, `js/audio.js`: input, screens and sound.
+- `vendor/`: three.js 0.160.1 (MIT).
 
 ```bash
 npm test

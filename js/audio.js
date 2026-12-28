@@ -28,6 +28,16 @@ const FX = {
   hurt: () => tone(210, 70, 0.25, 'sawtooth', 0.3), bounce: () => tone(150, 330, 0.16, 'sine', 0.6), buy: () => chord(523, 784), no: () => tone(170, 130, 0.12, 'square', 0.15),
   boss: () => { tone(98, 92, 0.7, 'sawtooth', 0.35); tone(147, 138, 0.7, 'sawtooth', 0.25, 0.1); }, engine: () => tone(60, 190, 0.6, 'sawtooth', 0.3), nitro: () => hiss(0.8, 1800, 0.6), win: () => chord(523, 659, 784, 1046, 1318),
 };
+// Engine and wind run all the time during a flight and follow the airspeed.
+let eng;
+function engine() {
+  const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; n.connect(to); return n; }, osc = (type, to) => { const o = ctx.createOscillator(); o.type = type; o.connect(to); o.start(); return o; }, air = (type, f, q, to) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(); s.buffer = noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b).connect(to); s.start(); return b; };
+  const e = { bus: g(0, out) }, low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 500; low.connect(e.bus); e.low = low; e.a = osc('sawtooth', g(0.3, low)); e.b = osc('square', g(0.12, low)); e.whineG = g(0, e.bus); e.whine = osc('triangle', e.whineG); e.burnG = g(0, e.bus); air('lowpass', 240, 0.7, e.burnG); e.windG = g(0, e.bus); e.wind = air('bandpass', 500, 0.6, e.windG); e.shakeG = g(0, e.bus); air('lowpass', 90, 1, e.shakeG); return e;
+}
+export function flightSound(A, s) {
+  if (!ctx) return; eng ||= engine(); const T = ctx.currentTime, to = (p, v) => p.setTargetAtTime(v, T, 0.09), wind = Math.max(0, Math.min(1, (s.speed - A.windFrom) / (A.windFull - A.windFrom))), hz = A.engineIdle + A.enginePitch * s.throttle * (0.45 + wind * 0.55);
+  to(eng.bus.gain, s.on && !sound.muted ? 0.8 : 0); to(eng.a.frequency, hz * (s.prop ? 0.55 : 1)); to(eng.b.frequency, hz * (s.prop ? 0.275 : 0.5)); to(eng.low.frequency, 260 + 1500 * s.throttle); to(eng.whine.frequency, 900 + 2600 * s.throttle + 900 * wind); to(eng.whineG.gain, s.prop ? 0 : 0.012 + 0.03 * s.throttle); to(eng.burnG.gain, s.burn * A.burnerGain * 2); to(eng.windG.gain, A.windGain * wind * wind + 0.03 * wind); to(eng.wind.frequency, 320 + 1700 * wind); to(eng.shakeG.gain, s.stall * 1.6);
+}
 export function play(name) {
   if (!ctx || sound.muted || !FX[name]) return;
   if (ctx.currentTime - (last[name] || -1) < 0.045) return;

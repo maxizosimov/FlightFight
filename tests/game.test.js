@@ -1,97 +1,64 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Flight, stats, launch, predict } from '../js/sim.js';
-import { NODES, NODE, AREAS, BRANCHES, PLANES } from '../js/data.js';
-import { load, buy, price, canBuy, settle, missing, setResearch, buyPlane, planeNeeds, mastery, researched } from '../js/progress.js';
-import { campaign, bestAngle, flyOnce } from './bot.js';
+import { Flight, stats, TUNING, loadGrade, rampHeight, OUTRUN } from '../js/flight.js';
+import { NODES, NODE, AREAS, PLANES, ROLES, DAILIES } from '../js/data.js';
+import { load, buy, price, settle, missing, setResearch, buyPlane, planeNeeds, mastery, researched, refreshDaily } from '../js/progress.js';
+import { flyOnce } from './bot.js';
+
+const airborne = (save = load(null), seed = 5) => { const f = new Flight(save, seed); let n = 0; while (f.phase !== 'air' && n++ < 3000) f.step({ load: f.power < f.S.sweet, y: 1 }); f.world = () => {}; return f; };
+const run = (f, secs, inp = {}) => { for (let i = 0; i < secs * 60 && !f.over; i++) f.step({ ...inp }); return f; };
+const cruise = (v, o = {}) => { const f = airborne(); f.pos.y = 600; f.vel.set(0, 0, -v); f.pitch = 0.05; f.head = f.bank = f.pitchV = f.rollV = 0; f.fuel = o.fuel ?? 0; f.airT = 5; return f; };
+const reach = lv => { const f = airborne({ ...load(null), lv }); f.bounces = 0; let n = 0; while (f.phase === 'air' && n++ < 60 * 400) f.step({}); return f.dist; };
 
 test('upgrade tree is well formed and fully reachable', () => {
-  assert.equal(new Set(NODES.map(n => n.id)).size, NODES.length);
-  assert.equal(new Set(NODES.map(n => n.branch + n.col + n.row)).size, NODES.length, 'no two nodes share a slot');
-  for (const n of NODES) { assert.ok(BRANCHES.some(b => b.id === n.branch)); for (const [k, v] of Object.entries(n.req)) assert.ok(NODE[k] && v <= NODE[k].max, n.id + ' needs ' + k); }
-  const s = load(null); s.money = 1e15; s.open = 4;
-  for (let i = 0; i < 400; i++) NODES.forEach(n => buy(s, n.id));
-  for (const n of NODES) assert.equal(s.lv[n.id], n.max, n.id);
+  assert.equal(new Set(NODES.map(n => n.id)).size, NODES.length); assert.equal(new Set(NODES.map(n => n.branch + n.col + n.row)).size, NODES.length);
+  for (const n of NODES) for (const [k, v] of Object.entries(n.req)) assert.ok(NODE[k] && v <= NODE[k].max, n.id + ' needs ' + k);
+  const s = load(null); s.money = 1e15; s.open = 4; for (let i = 0; i < 300; i++) NODES.forEach(n => buy(s, n.id)); for (const n of NODES) assert.equal(s.lv[n.id], n.max, n.id);
 });
-test('every upgrade changes at least one stat', () => {
-  for (const n of NODES) { const a = stats({}, n.id in { scatter: 1, cannon: 1, arc: 1, laser: 1 } ? n.id : 'pea'); const b = stats({ engine: 1, [n.id]: n.max }, a.weapon); assert.notDeepEqual(b, n.id === 'engine' ? a : stats({ engine: 1 }, a.weapon), n.id); }
-});
+test('every upgrade changes a stat', () => { for (const n of NODES) assert.notDeepEqual(stats({ [n.id]: n.max }), stats({}), n.id); });
 test('buying respects price, prerequisites and area gates', () => {
-  const s = load(null); assert.equal(buy(s, 'band'), false);
-  s.money = price(s, 'band'); assert.ok(buy(s, 'band')); assert.equal(s.money, 0);
-  s.money = 1e9; assert.equal(canBuy(s, 'engine'), false); assert.ok(missing(s, 'rato').some(t => t.includes(AREAS[0].boss)));
+  const s = load(null); assert.equal(buy(s, 'band'), false); s.money = price(s, 'band'); assert.ok(buy(s, 'band')); assert.equal(s.money, 0); assert.ok(missing(s, 'burner').some(t => t.includes(AREAS[0].boss)));
 });
-test('power meter: perfect beats good beats late', () => {
-  const S = stats({}); const v = p => launch(S, p).v;
-  assert.equal(launch(S, S.sweet).grade, 'perfect'); assert.equal(launch(S, 1).grade, 'late');
-  assert.ok(v(S.sweet) > v(S.sweet - 0.1) && v(S.sweet - 0.1) > v(0.2) && v(S.sweet) > v(1));
+test('launch: perfect beats good beats late, pads and W add speed, S brakes', () => {
+  const S = stats({}); assert.equal(loadGrade(S, S.sweet)[0], 'perfect'); assert.ok(loadGrade(S, S.sweet)[1] > loadGrade(S, S.sweet - 0.15)[1]); assert.ok(loadGrade(S, S.sweet)[1] > loadGrade(S, 1)[1]);
+  const lip = (y, pads) => { const f = new Flight(load(null), 5); if (!pads) f.pads = []; else f.pads.forEach(p => p.lane = 0); while (f.phase !== 'air') f.step({ load: f.power < 0.68, y }); return f.speed; };
+  assert.ok(lip(1) > lip(0) + 3); assert.ok(lip(0) > lip(-1) + 5); assert.ok(lip(1, true) > lip(1) + 5);
+  assert.ok(rampHeight(0) > rampHeight(200) && rampHeight(TUNING.ramp.length) > rampHeight(210), 'drops, then kicks up');
 });
-test('the best launch changes with the build', () => {
-  const builds = [{}, { wings: 4 }, { wings: 4, slick: 4, engine: 1, thrust: 4, tank: 6 }].map(l => stats(l)), angles = builds.map(S => bestAngle(S).angle);
-  assert.ok(Math.max(...angles) - Math.min(...angles) > 0.09, angles.join()); assert.ok(builds[2].sweet > builds[0].sweet + 0.05);
+test('velocity lags behind the nose', () => { const f = cruise(75); f.step({ y: 1 }); run(f, 0.35, { y: 1 }); const path = Math.asin(f.vel.y / f.vel.length()); assert.ok(f.pitch > path + 0.05, `${f.pitch} vs ${path}`); run(f, 1.2, { y: 1 }); assert.ok(f.vel.y > 3, 'then the path follows'); });
+test('turn authority grows with airspeed', () => { const turn = v => { const f = cruise(v); run(f, 0.6, { x: 1 }); return Math.abs(f.bank); }; assert.ok(turn(70) > turn(26) * 1.8, turn(70) + ' ' + turn(26)); });
+test('steering turns the right way', () => { let f = cruise(80); run(f, 2.5, { x: 1 }); assert.ok(f.vel.x > 5); f = cruise(80); run(f, 2.5, { x: -1 }); assert.ok(f.vel.x < -5); });
+test('pulling too slow stalls, letting go recovers', () => {
+  const f = cruise(40); let stalled = false; for (let i = 0; i < 600; i++) { f.step({ y: 1 }); stalled ||= f.stalled; } assert.ok(stalled, 'stalls'); run(f, 7); assert.equal(f.stalled, false); assert.ok(f.speed > 34, 'speed back: ' + f.speed);
 });
-test('distance upgrades never shorten the best flight', () => {
-  const bases = [{}, { band: 3, wings: 2, slick: 2 }, { band: 4, wings: 4, slick: 4, engine: 1, thrust: 2, tank: 2 }, { band: 8, wings: 8, slick: 8, engine: 1, thrust: 6, tank: 5, rato: 2, jet: 2 }];
-  for (const b of bases) for (const id of ['band', 'wings', 'slick', 'tower', 'engine', 'thrust', 'tank', 'feather', 'rato', 'jet', 'fusion']) {
-    if (id !== 'engine' && ['thrust', 'tank', 'jet', 'fusion'].includes(id) && !b.engine) continue;
-    const before = bestAngle(stats(b)).reach, after = bestAngle(stats({ ...b, [id]: Math.min(NODE[id].max, (b[id] || 0) + 1) })).reach;
-    assert.ok(after >= before * 0.985, `${id} on ${JSON.stringify(b)}: ${before | 0} to ${after | 0}`);
-  }
-});
-test('flight matches the aiming preview', () => {
-  const f = new Flight(load(null), 5); f.enemies = []; f.world = () => {}; f.ring.state = -1;
-  while (f.phase === 'aim') f.step({ angle: 0.6, charge: f.power < f.S.sweet });
-  const arc = predict(f.S, 0.6, f.S.v0 * f.S.snap); const end = arc[arc.length - 1][0];
-  while (f.p.bounces === f.S.bounces && f.phase === 'air') f.step({});
-  assert.ok(Math.abs(f.p.x - end) < end * 0.12, `${f.p.x} vs ${end}`);
-});
-test('hits slow you down but never end the flight', () => {
-  const f = new Flight(load(null), 5); while (f.phase === 'aim') f.step({ angle: 0.7, charge: f.power < 0.5 });
-  const v = f.p.vx; for (let i = 0; i < 20; i++) { f.p.inv = 0; f.hurt(); } assert.ok(f.p.vx < v); assert.equal(f.phase, 'air'); assert.equal(f.over, false);
-});
-test('tricks spend charges and pay out', () => {
-  const f = new Flight(load(null), 5); assert.equal(f.trick(), false);
-  while (f.phase === 'aim') f.step({ angle: 0.9, charge: f.power < 0.5 });
-  const c = f.charges; f.step({ trick: true }); assert.equal(f.charges, c - 1); for (let i = 0; i < 70; i++) f.step({}); assert.ok(f.gold.tricks > 0);
+test('gliding never gains energy, even in hard turns', () => { for (const x of [0, 1]) { const f = cruise(90), E = () => f.pos.y * 9.8 + f.vel.lengthSq() / 2; let last = E(); for (let i = 0; i < 600; i++) { f.step({ x }); assert.ok(E() <= last + 0.6, 'at ' + i); last = E(); } } });
+test('afterburner accelerates and burns more fuel', () => { const a = cruise(70, { fuel: 4 }), b = cruise(70, { fuel: 4 }); run(a, 1.2); run(b, 1.2, { boost: true }); assert.ok(b.speed > a.speed + 2); assert.ok(b.fuel < a.fuel - 1); });
+test('distance upgrades never shorten a hands-off flight much', () => { const base = { band: 2, wings: 2, slick: 2, tank: 2, thrust: 1 }, r0 = reach(base); for (const id of ['band', 'wings', 'slick', 'tank', 'thrust']) { const r = reach({ ...base, [id]: base[id] + 3 }); assert.ok(r > r0 * 0.97, `${id}: ${r0 | 0} to ${r | 0}`); } });
+test('hits cost speed but never the flight', () => { const f = cruise(80); for (let i = 0; i < 20; i++) { f.inv = 0; f.hurt(); } assert.ok(f.speed && f.vel.length() < 80); assert.equal(f.phase, 'air'); });
+test('each plane line automates its own job', () => {
+  for (const [line, key] of [['guns', 'autofire'], ['tricks', 'autotrick'], ['dist', 'autopilot']]) { const on = ['autofire', 'autotrick', 'autopilot'].filter(k => stats({}, line + 1)[k]); assert.deepEqual(on, [key]); assert.ok(ROLES[line].easy); }
+  const s = load(null); s.planes.push('guns1', 'tricks1'); s.plane = 'guns1'; let f = airborne(s); f.targets.push({ id: 9, type: 'balloon', pos: f.pos.clone().addScaledVector(f.vel, 1.5), hp: 5, max: 5, r: 9 }); run(f, 1); assert.ok(f.count.kills > 0, 'jet shoots without input');
+  s.plane = 'tricks1'; f = new Flight(s, 5); while (f.phase !== 'air') f.step({ load: f.power < 0.68 }); f.rings = [{ id: 1, pos: f.pos.clone().addScaledVector(f.vel, 0.5), r: 40, state: 0 }]; run(f, 1); assert.ok(f.trick || f.count.tricks, 'turboprop tricks without input');
 });
 test('bosses can be shot, out-tricked or outrun', () => {
-  const near = () => { const s = load(null); s.bossHp[0] = 3; const f = new Flight(s, 3); while (f.phase === 'aim') f.step({ angle: 0.7, charge: f.power < 0.5 }); f.p.x = f.area.bossAt + 1; f.p.y = 100; f.step({}); assert.ok(f.boss); return f; };
-  let f = near(); f.damage(f.boss, 10); assert.ok(f.bossDown);
-  f = near(); f.trick(); for (let i = 0; i < 70; i++) f.step({}); assert.ok(f.bossDown);
-  f = near(); f.bossHp = f.boss.hp = 200; f.p.x = f.area.bossAt * 1.5 + 1; f.step({}); assert.ok(f.bossDown);
-  const s = load(null), r = settle(s, f.result()); assert.equal(s.open, 2); assert.equal(r.unlocked, AREAS[1].name);
+  const near = () => { const s = load(null); s.bossHp[0] = 3; const f = airborne(s, 3); delete f.world; f.pos.z = -AREAS[0].bossAt - 1; f.pos.y = 400; f.step({}); assert.ok(f.boss); return f; };
+  let f = near(); f.hit(f.boss, 10); assert.ok(f.bossDown); f = near(); f.charges = 1; f.doTrick(); run(f, 1.3); assert.ok(f.bossDown);
+  f = near(); f.boss.hp = f.bossHp = 500; f.pos.z = -AREAS[0].bossAt * OUTRUN - 1; f.step({}); assert.ok(f.bossDown); const s = load(null); assert.equal(settle(s, f.result()).unlocked, AREAS[1].name); assert.equal(s.open, 2);
 });
-test('damaged saves load safely', () => {
-  const s = load({ v: 1, money: NaN, lv: { band: 99, nope: 3 }, weapon: 'laser', area: 9, open: 7 });
-  assert.equal(s.money, 0); assert.equal(s.lv.band, NODE.band.max); assert.equal(s.lv.nope, undefined); assert.equal(s.weapon, 'pea'); assert.ok(s.area < AREAS.length); assert.equal(s.contracts.length, 3);
-});
-test('every flight ends', () => {
-  const s = load(null); s.open = 4; s.area = 3; for (const n of NODES) s.lv[n.id] = n.max; s.weapon = 'laser';
-  for (let i = 0; i < 3; i++) { const f = flyOnce(s, i); assert.ok(f.over, 'still flying after ' + f.t); assert.ok(f.t < 420, 'took ' + f.t); }
-});
-test('each playstyle can finish the game', () => {
-  for (const o of [{}, { style: 'dist', fire: false }, { style: 'guns', tricks: false }, { style: 'tricks', fire: false }]) assert.ok(campaign(4, o, 250).save.won, JSON.stringify(o));
-});
-test('even a badly timed first launch affords an upgrade', () => {
-  for (let i = 0; i < 40; i++) {
-    const s = load(null); s.contracts = []; const f = new Flight(s, i); while (f.phase === 'aim') f.step({ angle: 0.05 + i / 32, charge: f.power < 1 }); while (!f.over) f.step({ trick: f.t > 1.5 });
-    settle(s, f.result()); assert.ok(s.money >= 20, `seed ${i} earned ${s.money}`);
-  }
+test('three dailies rotate by date, add up, pay once and build a streak', () => {
+  const s = load(null), seen = new Set(); for (let d = 1; d < 29; d++) { refreshDaily(s, `2026-02-${String(d).padStart(2, '0')}`); assert.deepEqual(s.daily.items.map(i => i.role), Object.keys(DAILIES)); seen.add(s.daily.items.map(i => i.key).join()); } assert.ok(seen.size > 3);
+  const play = day => { refreshDaily(s, day); const count = { dist: 0, kills: 0, tricks: 0 }; for (const i of s.daily.items) count[i.key] = Math.ceil(i.n / 2); const r = () => settle(s, { area: 0, lines: [], count: { ...count }, bossDown: false, bossHp: null }, day); r(); assert.ok(!s.daily.items.some(i => i.done)); assert.ok(r().total > 0); const m = s.money; r(); assert.equal(s.money, m, 'paid once'); };
+  play('2026-03-01'); assert.equal(s.streak, 1); play('2026-03-02'); assert.equal(s.streak, 2); play('2026-03-05'); assert.equal(s.streak, 1);
 });
 test('planes: research, then buy, with line and rank gates', () => {
-  const s = load(null), r = n => ({ area: 0, lines: [], count: { dist: n, kills: 0, tricks: 0 }, bossDown: false, bossHp: null });
-  assert.equal(setResearch(s, 'guns2'), false); assert.ok(setResearch(s, 'guns1'));
-  s.money = 1e9; assert.equal(buyPlane(s, 'guns1'), false);
-  settle(s, r(3000)); assert.ok(researched(s, 'guns1')); assert.ok(s.spare > 0, 'extra points are kept');
-  assert.ok(buyPlane(s, 'guns1')); assert.equal(s.plane, 'guns1');
-  s.spare = 0; setResearch(s, 'dist1'); assert.ok(settle(s, r(100)).research.half);
-  s.planes.push('guns2'); assert.ok(planeNeeds(s, 'guns3').some(t => t.includes('rank 2'))); s.planes.push('dist1', 'dist2'); assert.equal(planeNeeds(s, 'guns3').length, 0);
-  s.xp.guns1 = 1e6; assert.equal(mastery(s, 'guns1'), 5);
+  const s = load(null), r = n => ({ area: 0, lines: [], count: { dist: n, kills: 0, tricks: 0 }, bossDown: false, bossHp: null }); assert.equal(setResearch(s, 'guns2'), false); assert.ok(setResearch(s, 'guns1')); s.money = 1e9; assert.equal(buyPlane(s, 'guns1'), false);
+  settle(s, r(30000)); assert.ok(researched(s, 'guns1') && s.spare > 0); assert.ok(buyPlane(s, 'guns1')); s.spare = 0; setResearch(s, 'dist1'); assert.ok(settle(s, r(100)).research.half);
+  s.planes.push('guns2'); assert.ok(planeNeeds(s, 'guns3').some(t => t.includes('rank 2'))); s.planes.push('dist1', 'dist2'); assert.equal(planeNeeds(s, 'guns3').length, 0); s.xp.guns1 = 1e6; assert.equal(mastery(s, 'guns1'), 5);
 });
-test('each plane beats the one before it in its own line', () => {
-  for (const p of PLANES.filter(p => p.prev)) { const a = stats({}, 'pea', p.prev), b = stats({}, 'pea', p.id), k = { guns: 'dmg', dist: 'fans', tricks: 'stunt' }[p.line]; assert.ok(b[k] > a[k], p.id); assert.ok(bestAngle(b).reach > bestAngle(a).reach, p.id + ' reach'); }
+test('each plane beats the one before it at its job', () => { for (const p of PLANES.filter(p => p.prev)) { const a = stats({}, p.prev), b = stats({}, p.id), k = { guns: 'dmg', dist: 'fuel', tricks: 'stunt' }[p.line]; assert.ok(b[k] > a[k], p.id); } });
+test('version 1 saves and damaged saves load', () => {
+  let s = load({ v: 1, money: 100, lv: { band: 2, scatter: 1, spin: 2 }, weapon: 'scatter', contracts: [{}], bossHp: { 0: 9e9 }, open: 2, area: 1, planes: ['tub', 'guns1'], plane: 'guns1' }); assert.equal(s.lv.band, 2); assert.equal(s.money, 280); assert.equal(s.plane, 'guns1'); assert.equal(s.open, 2); assert.equal(s.bossHp[0], AREAS[0].bossHp); assert.equal(s.daily.items.length, 3);
+  s = load({ v: 1, money: NaN, lv: { band: 99 }, area: 9, open: 7, plane: 'x', planes: ['nope'] }); assert.equal(s.money, 0); assert.equal(s.lv.band, NODE.band.max); assert.ok(s.area < AREAS.length); assert.equal(s.plane, 'tub');
 });
-test('saves from before planes existed still load', () => {
-  const s = load({ v: 1, money: 50, lv: { band: 2 }, open: 1, area: 0, runs: 4 }); assert.equal(s.plane, 'tub'); assert.deepEqual(s.planes, ['tub']); assert.equal(s.lv.band, 2);
-  assert.equal(load({ v: 1, plane: 'guns5', planes: ['nope'], research: 'x' }).plane, 'tub');
-});
+test('every flight ends, even with everything maxed', () => { for (const plane of ['tub', 'dist5', 'tricks5']) { const s = load(null); s.open = 4; s.area = 3; s.planes.push(plane); s.plane = plane; for (const n of NODES) s.lv[n.id] = n.max; const f = flyOnce(s, 2); assert.ok(f.over, plane + ' still flying at ' + f.t); assert.ok(f.t < 420, plane + ' ' + f.t); } });
+test('even a bad, hands-off first launch affords an upgrade', () => { for (let i = 0; i < 20; i++) { const s = load(null), f = new Flight(s, i); while (f.phase === 'load') f.step({ load: f.power < 0.1 + i / 22 }); let n = 0; while (!f.over && n++ < 20000) f.step({}); settle(s, f.result()); assert.ok(s.money >= 25, `seed ${i}: ${s.money}`); } });

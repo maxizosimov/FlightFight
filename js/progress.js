@@ -1,22 +1,24 @@
-// Save data, shop rules and contracts. No DOM.
-import { NODES, NODE, AREAS, CONTRACTS, PLANES, PLANE } from './data.js';
-export const fresh = () => ({ v: 1, money: 0, lv: {}, weapon: 'pea', area: 0, open: 1, bossHp: {}, best: [0, 0, 0, 0], runs: 0, contracts: [], tier: 0, done: 0, mute: false, won: false, plane: 'tub', planes: ['tub'], research: null, rp: {}, spare: 0, xp: {} });
+// Save data, shop rules and daily challenges. No DOM.
+import { NODES, NODE, AREAS, DAILIES, PLANES, PLANE } from './data.js';
+export const fresh = () => ({ v: 1, money: 0, lv: {}, area: 0, open: 1, bossHp: {}, best: [0, 0, 0, 0], runs: 0, daily: null, streak: 0, invert: false, mute: false, won: false, plane: 'tub', planes: ['tub'], research: null, rp: {}, spare: 0, xp: {} });
 
 export function load(raw) {
   const s = fresh();
   if (raw && raw.v === 1) {
     Object.assign(s, raw);
     s.lv = Object.fromEntries(Object.entries(raw.lv || {}).filter(([k]) => NODE[k]).map(([k, v]) => [k, Math.min(v | 0, NODE[k].max)]));
-    s.contracts = (raw.contracts || []).filter(c => CONTRACTS.some(d => d.id === c.id));
     if (!Number.isFinite(s.money)) s.money = 0;
+    // upgrades that no longer exist are refunded
+    for (const [k, v] of Object.entries(raw.lv || {})) if (!NODE[k]) s.money += 60 * Math.max(0, Math.min(10, v | 0));
     s.planes = [...new Set(['tub', ...(raw.planes || [])])].filter(id => PLANE[id]);
     if (!s.planes.includes(s.plane)) s.plane = 'tub';
     if (!PLANE[s.research] || s.planes.includes(s.research)) s.research = null;
     s.open = Math.max(1, Math.min(AREAS.length, s.open | 0));
     s.area = Math.max(0, Math.min(s.open - 1, s.area | 0));
-    if (s.weapon !== 'pea' && !s.lv[s.weapon]) s.weapon = 'pea';
   }
-  fillContracts(s);
+  s.bossHp = Object.fromEntries(Object.entries(s.bossHp || {}).filter(([k, v]) => AREAS[k] && v > 0).map(([k, v]) => [k, Math.min(v, AREAS[k].bossHp)]));
+  delete s.contracts; delete s.weapon;
+  refreshDaily(s);
   return s;
 }
 export const level = (s, id) => s.lv[id] || 0;
@@ -61,22 +63,28 @@ const XP = [30, 90, 200, 400, 800];
 export const mastery = (s, id) => XP.filter(x => (s.xp[id] || 0) >= x * (1 + PLANE[id].rank * 0.5)).length;
 export const affordable = (s, branch) => NODES.filter(d => d.branch === branch && canBuy(s, d.id)).length;
 
-export function fillContracts(s, rnd = Math.random) {
-  while (s.contracts.length < 3) {
-    const pool = CONTRACTS.filter(c => !s.contracts.some(x => x.id === c.id) && c.id !== s.lastContract);
-    const c = pool[Math.floor(rnd() * pool.length)], t = Math.min(2, Math.floor(s.done / 5));
-    s.contracts.push({ id: c.id, n: c.n[t], pay: Math.round(25 * AREAS[s.open - 1].pay * (1 + t * 0.6) * (1 + s.done * 0.03) / 5) * 5 });
-  }
+// Three challenges a day, one per playstyle, the same for the whole local day.
+export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function refreshDaily(s, day = today()) {
+  if (s.daily?.day === day && s.daily.items?.length === 3) return false;
+  const last = s.daily, before = new Date(day + 'T12:00'); before.setDate(before.getDate() - 1);
+  if (!last || !last.items?.every(i => i.done) || last.day !== today(before)) s.streak = 0;
+  let h = 7; for (const c of day) h = Math.imul(h, 31) + c.charCodeAt(0) >>> 0;
+  s.daily = { day, items: Object.entries(DAILIES).map(([role, pool], i) => { const [text, key, n] = pool[Math.floor((h >>> 3) + i * 7) % pool.length]; return { role, text, key, n, have: 0, done: false, pay: Math.round(90 * AREAS[s.open - 1].pay ** 2 * s.open / 5) * 5 }; }) };
+  return true;
 }
-export const contractText = c => CONTRACTS.find(d => d.id === c.id).text.replace('{n}', c.n);
+export const dailyText = i => i.text.replace('{n}', i.n.toLocaleString('en-US'));
+function playDaily(s, count, lines) {
+  let done = 0;
+  for (const i of s.daily.items) if (!i.done) { i.have = Math.min(i.n, i.have + Math.floor(count[i.key] || 0)); if (i.have >= i.n) { i.done = true; done++; lines.push(['Daily: ' + dailyText(i), i.pay]); } }
+  if (done && s.daily.items.every(i => i.done)) { s.streak++; lines.push([`All three dailies, day ${s.streak}`, Math.round(s.daily.items[0].pay * (1 + 0.25 * Math.min(8, s.streak)))]); }
+}
 
 // Applies a finished flight to the save and returns the receipt.
-export function settle(s, r, rnd) {
+export function settle(s, r, day) {
+  refreshDaily(s, day);
   const lines = r.lines.slice();
-  const done = s.contracts.filter(c => (r.count[CONTRACTS.find(d => d.id === c.id).key] || 0) >= c.n);
-  done.forEach(c => { lines.push(['Contract: ' + contractText(c), c.pay]); s.lastContract = c.id; });
-  s.contracts = s.contracts.filter(c => !done.includes(c));
-  s.done += done.length;
+  playDaily(s, r.count, lines);
   const total = lines.reduce((a, l) => a + l[1], 0);
   s.money += total;
   s.runs++;
@@ -92,9 +100,8 @@ export function settle(s, r, rnd) {
   } else if (r.bossHp != null) s.bossHp[r.area] = r.bossHp;
   // Flying a plane from another line than the one you research counts half, as mixed crews learn slower.
   const c = r.count, flown = PLANE[s.plane], aim = PLANE[s.research], before = mastery(s, s.plane);
-  const base = Math.round((6 + c.dist * 0.04 + c.kills * 1.2 + c.tricks * 1.6) * [1, 1.6, 2.6, 4][r.area]), gained = Math.round(base * (aim && flown.line && flown.line !== aim.line ? 0.5 : 1));
+  const base = Math.round((8 + c.dist * 0.006 + c.kills * 1.2 + c.tricks * 1.4 + (c.rings || 0)) * [1, 1.6, 2.6, 4][r.area]), gained = Math.round(base * (aim && flown.line && flown.line !== aim.line ? 0.5 : 1));
   s.xp[s.plane] = (s.xp[s.plane] || 0) + base; addResearch(s, gained);
   const research = { gained, half: gained < base, target: aim, done: aim && !s.research, have: aim ? s.rp[aim.id] : s.spare, mastered: mastery(s, s.plane) > before ? mastery(s, s.plane) : 0 };
-  fillContracts(s, rnd);
   return { lines, total, record, unlocked, research };
 }
