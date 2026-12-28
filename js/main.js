@@ -93,7 +93,7 @@ $('shop').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; wake(); const d = b.dataset;
   if (d.area) { save.area = +d.area; store(); flight = new Flight(save); shop(); }
   else if (d.tab) { tab = d.tab; if (tab !== 'planes') sel = (NODES.find(n => n.branch === tab && canBuy(save, n.id)) || NODES.find(n => n.branch === tab)).id; $('tree').scrollTo(0, 0); shop(); $('tab-' + tab).focus({ preventScroll: true }); }
-  else if (d.node) { if (sel === d.node && canBuy(save, sel)) purchase(sel); else { sel = d.node; document.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n === b)); detail(); } }
+  else if (d.node) { sel = d.node; document.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n === b)); detail(); }
   else if (d.plane) { pick = d.plane; document.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n === b)); planeDetail(); }
   else if (['research', 'usePlane', 'buyPlane'].includes(b.id)) planeAction(b.id);
   else if (b.id === 'buy') purchase(sel);
