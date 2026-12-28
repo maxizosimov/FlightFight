@@ -32,7 +32,9 @@ import { mastery } from './progress.js';
 const { sin, cos, max, min, abs, hypot, atan2, PI, exp, floor, sqrt, asin, sign } = Math;
 export const clamp = (v, a, b) => max(a, min(b, v)), DT = 1 / 60;
 const ease = (r, dt) => 1 - exp(-r * dt);
-export const TRICKS = [['Barrel roll', 1], ['Loop', 1.15], ['Double roll', 1.3], ['Tumble', 1.5]];
+// [name, worth, key, Stunt school level that unlocks it]. The barrel roll is free; the others use a charge.
+export const TRICKS = [['Barrel roll', 0.7, 'E', 0], ['Cobra', 1.3, 'T', 1], ['Loop', 1.5, 'B', 3], ['Kulbit', 1.8, 'G', 5], ['Tumble', 2.1, 'V', 7]];
+const REPEAT = { pay: 0.55, recover: 5 };   // the same trick again pays 55%, then 30%...; one step recovers every 5 seconds
 export const OUTRUN = 1.25;
 export const treeLevels = lv => NODES.reduce((o, d) => (o[d.branch] = (o[d.branch] || 0) + (lv[d.id] || 0), o), {});
 
@@ -40,17 +42,17 @@ export function stats(lv, plane = 'tub', skill = 0) {
   const l = k => lv[k] || 0, P = PLANE[plane], T = treeLevels(lv), k = P.rank * (1 + 0.08 * skill), own = r => P.line === r ? k : 0;
   const F = own('guns'), H = own('dist'), A = own('tricks'), all = 1 + 0.2 * l('ace'), master = r => (1 + 0.008 * T[r]) * all;
   return {
-    plane, role: P.line, autopilot: P.line === 'dist', autofire: P.line === 'guns', autotrick: P.line === 'tricks',
+    plane, role: P.line, autopilot: P.line === 'dist', autotrick: P.line === 'tricks',
     catapult: 24 + 2.6 * l('band') + 1.5 * P.rank, sweet: 0.68, sweetW: 0.06 + 0.014 * l('sweet'), pad: TUNING.ramp.pad * (1 + 0.25 * l('pads')),
     lift: (1 + 0.055 * l('wings')) * (1 + 0.05 * H), drag: 0.945 ** l('slick') * 0.955 ** H * 0.985 ** P.rank,
     thrust: TUNING.engine.thrust + 0.6 * l('thrust') + 0.55 * P.rank + 0.2 * H, burner: TUNING.engine.burnerThrust + 0.3 * l('burner'),
     fuel: 4 + 1.8 * l('tank') + 0.7 * P.rank + 1.3 * H, thermal: 1 + 0.25 * l('thermal') + 0.12 * H,
     agility: 1 + 0.05 * P.rank + 0.05 * A, dmg: 4.2 * (1 + 0.3 * l('calibre')) * (1 + 0.2 * F), rate: 6 * (1 + 0.16 * l('rate')) * (1 + 0.05 * F),
-    lockRange: 340 + 55 * l('lock') + 35 * F, lockCone: 0.2 + 0.035 * l('lock') + (P.line === 'guns' ? 0.12 + 0.02 * F : 0), crit: 0.08 * l('crit'), blast: l('blast'), rockets: l('rockets'), strafe: 0.0022 * l('strafe'),
+    lockRange: 340 + 55 * l('lock') + 35 * F, lockCone: P.line === 'guns' ? 0.42 + 0.035 * l('lock') + 0.02 * F : 0.09 + 0.012 * l('lock'), crit: 0.08 * l('crit'), blast: l('blast'), rockets: l('rockets'), strafe: 0.0022 * l('strafe'),
     tough: 0.1 * 0.75 ** l('armor'), crates: l('crates'), fever: l('fever'),
     fans: (1 + 0.3 * l('fans')) * master('dist') * (1 + 0.22 * H), bounty: (1 + 0.25 * l('bounty')) * master('guns') * (1 + 0.14 * F), stunt: (1 + 0.25 * l('stunt')) * master('tricks') * (1 + 0.16 * A),
     ringR: 15 + 1.6 * l('ringer') + 0.8 * A, ringPay: (1 + 0.3 * l('ringer')) * (1 + 0.14 * A) * all, magnet: 13 + 7 * l('magnet'), coin: (1 + 0.3 * l('coins')) * all,
-    tricks: 1 + floor(l('stunt') / 2), rhythm: 8 / (1 + 0.2 * l('rhythm') + 0.15 * A), pocket: 2 + l('pocket'), trickTime: 1.05 - 0.03 * A, hop: 2 + 1.6 * l('hop') + 0.5 * A, encore: 0.12 * l('encore'), spray: l('spray'), swing: 0.35 * l('swing'),
+    tricks: TRICKS.filter(t => l('stunt') >= t[3]).length, rhythm: 8 / (1 + 0.2 * l('rhythm') + 0.15 * A), pocket: 2 + l('pocket'), trickTime: 1.05 - 0.03 * A, hop: 2 + 1.6 * l('hop') + 0.5 * A, encore: 0.12 * l('encore'), spray: l('spray'), swing: 0.35 * l('swing'),
     comboTime: 5 + 0.7 * l('combo'), comboCap: 2 + 0.25 * l('combo'), sponsor: 1 + 0.1 * l('sponsor'), taunt: 0.03 + 0.005 * l('stunt') + 0.008 * A,
   };
 }
@@ -68,7 +70,7 @@ export function loadGrade(S, power) {
 
 export class Flight {
   constructor(save, seed = Math.random() * 2 ** 32) {
-    this.S = stats(save.lv, save.plane, mastery(save, save.plane)); this.ai = save.area; this.area = AREAS[save.area]; this.T = this.area.T; this.rnd = rng(seed);
+    this.S = stats(save.lv, save.plane, mastery(save, save.plane)); this.autofire = this.S.role === 'guns' && !!save.autofire; this.stale = TRICKS.map(() => 0); this.ai = save.area; this.area = AREAS[save.area]; this.T = this.area.T; this.rnd = rng(seed);
     const R = TUNING.ramp;
     this.pos = new Vector3(0, rampHeight(0) + 1.9, R.length); this.vel = new Vector3(); this.q = new Quaternion(); this.e = new Euler(0, 0, 0, 'YXZ');
     this.pitch = 0; this.bank = 0; this.head = 0; this.pitchV = 0; this.rollV = 0; this.speed = 0; this.aoa = 0; this.slip = 0; this.g = 1; this.stalled = false; this.buffet = 0; this.authority = 0;
@@ -100,7 +102,7 @@ export class Flight {
     else if (this.phase === 'ramp') this.ramp(inp, dt);
     else {
       if (this.phase === 'air') this.fly(inp, dt); else this.roll(inp, dt);
-      if (inp.trick) this.doTrick();
+      if (inp.trick !== false && inp.trick != null) this.doTrick(inp.trick);
       this.world(dt); this.guns(inp, dt); this.count.dist = max(this.count.dist, this.dist);
       if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.combo = 0;
     }
@@ -132,7 +134,7 @@ export class Flight {
   // Velocity and nose heading are separate. The wing only turns the velocity through lift, which needs airspeed.
   fly(inp, dt) {
     const A = TUNING.aero, C = TUNING.control, S = this.S, p = this.pos, v = this.vel, spd = max(1, v.length()); this.airT += dt; this.speed = spd;
-    const path = asin(clamp(v.y / spd, -1, 1)), track = atan2(v.x, -v.z), turn = this.trick ? 0 : clamp(inp.x || 0, -1, 1), pull = this.trick ? 0 : clamp(inp.y || 0, -1, 1);
+    const path = asin(clamp(v.y / spd, -1, 1)), track = atan2(v.x, -v.z), held = this.trick && this.trick.kind, turn = held ? 0 : clamp(inp.x || 0, -1, 1), pull = held ? 0 : clamp(inp.y || 0, -1, 1);
     const k = A.wing * S.lift, slopeCL = A.maxLift / A.stallAngle;
 
     // airspeed-dependent authority
@@ -172,13 +174,14 @@ export class Flight {
     const lift = _l.crossVectors(right, _d.copy(v).multiplyScalar(1 / spd)).normalize().multiplyScalar(CL * q); lift.x *= A.turnGain; lift.z *= A.turnGain; lift.addScaledVector(_d, -lift.dot(_d));   // the boost must not add energy
     v.addScaledVector(lift, dt); v.addScaledVector(_d, -CD * q * dt); v.addScaledVector(f, thrust * dt); v.addScaledVector(right, -vr * min(1, A.sideGrip * spd * dt)); v.y -= A.gravity * dt;
     if (p.y > A.ceiling) v.y -= (p.y - A.ceiling) * 0.1 * dt;
-    if (this.trick) { const h = S.hop * 0.9 ** this.trickN / S.trickTime * dt; v.y += h * 0.8; v.addScaledVector(f, h * 0.6); }
+    if (this.trick) { const h = S.hop * this.trick.fresh * 0.9 ** this.trickN / S.trickTime * dt; v.y += h * 0.8; v.addScaledVector(f, h * 0.6); if (this.trick.kind === 1) v.multiplyScalar(1 - 0.05 * dt / S.trickTime); }   // a cobra bleeds a little speed
     p.addScaledVector(v, dt);
 
     const s = this.surf, m = ease(9, dt); s.aileron += (clamp((wantBank - this.bank) * 1.5, -1, 1) - s.aileron) * m; s.elevator += (clamp(want * 1.4, -1, 1) - s.elevator) * m; s.rudder += (clamp(-this.slip * 6 + turn * 0.3, -1, 1) - s.rudder) * m; s.brake += (brake - s.brake) * m;
     const slow = clamp((58 - spd) / 18, 0, 1), low = this.alt < 45 && v.y < 0 && !powered ? 1 : 0; s.flap += (max(slow, low) - s.flap) * ease(2, dt); s.slat += (clamp((this.aoa - 0.1) / 0.08, slow, 1) - s.slat) * ease(5, dt); s.gear += ((this.airT < 1.2 || low ? 1 : 0) - s.gear) * ease(1.8, dt);
 
     if (this.inv > 0) this.inv -= dt; if ((this.beat += dt) >= S.rhythm) { this.beat = 0; this.charge(); }
+    for (let i = 0; i < this.stale.length; i++) this.stale[i] = max(0, this.stale[i] - dt / REPEAT.recover);
     if (this.trick && (this.trick.t += dt) >= S.trickTime) this.trickDone();
     const h = this.alt; this.count.maxAlt = max(this.count.maxAlt, h); if (h < 2) this.touch();
   }
@@ -201,19 +204,24 @@ export class Flight {
   finish() { this.over = true; }
 
   charge() { if (this.charges < this.S.pocket) { this.charges++; this.emit('charge'); } }
-  doTrick(free) {
-    if (!this.live || this.trick || (!free && this.charges < 1)) return false; if (!free) this.charges--;
-    this.trick = { kind: this.trickN++ % min(TRICKS.length, this.S.tricks), t: 0, dir: this.bank < 0 ? -1 : 1, low: this.alt < 40 }; this.emit('spin'); return true;
+  // kind: index in TRICKS, or anything else for the freshest one you can do now
+  doTrick(kind, free) {
+    if (!this.live || this.trick) return false; const open = this.S.tricks;
+    if (!Number.isInteger(kind)) { kind = 0; if (free || this.charges > 0) for (let i = 1; i < open; i++) if (this.stale[i] <= this.stale[kind]) kind = i; }
+    if (kind >= open) { this.emit('locked', { kind }); return false; }
+    if (kind && !free) { if (this.charges < 1) { this.emit('empty'); return false; } this.charges--; }
+    const fresh = REPEAT.pay ** this.stale[kind]; this.stale[kind]++; this.trickN++;
+    this.trick = { kind, fresh, good: fresh > 0.45, t: 0, dir: this.bank < 0 ? -1 : 1, low: this.alt < 40 }; this.emit('spin'); return true;
   }
   trickDone() {
-    const S = this.S, [name, w] = TRICKS[this.trick.kind], encore = this.rnd() < S.encore, low = this.trick.low; this.trick = null; this.bump(); this.count.tricks++; if (low) this.count.lowTricks++;
-    const g = Math.round(6.5 * w * S.stunt * this.area.pay * this.mult * (encore ? 3 : 1) * (low ? 1.5 : 1)); this.gold.tricks += g; this.emit('trick', { name: (encore ? 'Encore! ' : low ? 'Low ' : '') + (low ? name.toLowerCase() : name), gold: g });
-    if (encore) this.charge(); if (S.swing) this.fuel = min(S.fuel, this.fuel + S.swing * 0.93 ** this.trickN);
-    if (S.spray) { for (const e of this.targets) if (e.pos.distanceTo(this.pos) < 90 + 20 * S.spray) this.hit(e, S.dmg * 2 * S.spray); this.emit('spray'); }
-    if (this.boss && !this.bossDown) this.hit(this.boss, this.boss.max * S.taunt, true);
+    const S = this.S, { kind, fresh, good, low } = this.trick, [name, w] = TRICKS[kind], encore = good && this.rnd() < S.encore; this.trick = null; if (good) { this.bump(); this.count.tricks++; if (low) this.count.lowTricks++; }
+    const g = Math.round(6.5 * w * fresh * S.stunt * this.area.pay * this.mult * (encore ? 3 : 1) * (low ? 1.5 : 1)); this.gold.tricks += g; this.emit('trick', { name: (encore ? 'Encore! ' : low ? 'Low ' : '') + (low ? name.toLowerCase() : name), gold: g, repeat: !good });
+    if (encore) this.charge(); if (S.swing) this.fuel = min(S.fuel, this.fuel + S.swing * fresh * 0.93 ** this.trickN);
+    if (S.spray) { for (const e of this.targets) if (e.pos.distanceTo(this.pos) < 90 + 20 * S.spray) this.hit(e, S.dmg * 2 * S.spray * fresh); this.emit('spray'); }
+    if (this.boss && !this.bossDown) this.hit(this.boss, this.boss.max * S.taunt * fresh * (kind ? 1 : 0.5), true);
   }
   // A hit costs speed, never the flight.
-  hurt() { if (this.inv > 0 || this.trick || !this.live) return; this.inv = 1.2; this.vel.multiplyScalar(1 - this.S.tough); this.emit('hurt'); }
+  hurt() { if (this.inv > 0 || this.trick?.good || !this.live) return; this.inv = 1.2; this.vel.multiplyScalar(1 - this.S.tough); this.emit('hurt'); }
 
   world(dt) {
     const p = this.pos, v = this.vel, R = this.rnd, S = this.S, sees = this.dist + 1050;
@@ -245,7 +253,7 @@ export class Flight {
     for (const b of this.foe) { b.pos.addScaledVector(b.vel, dt); b.t -= dt; if (b.pos.distanceTo(p) < 4.5) { b.t = 0; this.hurt(); } }
     for (const r of this.rings) if (!r.state && p.z < r.pos.z) {
       r.state = hypot(p.x - r.pos.x, p.y - r.pos.y) < r.r + 2 ? 1 : -1;
-      if (r.state > 0) { this.count.rings++; this.bump(); this.charge(); const g = Math.round(5 * S.ringPay * this.area.pay * this.mult); this.gold.rings += g; v.multiplyScalar(1 + 2.2 * 0.94 ** this.count.rings / max(30, v.length())); this.emit('ring', { gold: g }); if (S.autotrick) this.doTrick(true); }
+      if (r.state > 0) { this.count.rings++; this.bump(); this.charge(); const g = Math.round(5 * S.ringPay * this.area.pay * this.mult); this.gold.rings += g; v.multiplyScalar(1 + 2.2 * 0.94 ** this.count.rings / max(30, v.length())); this.emit('ring', { gold: g }); if (S.autotrick) this.doTrick('next', true); }
     }
     for (const c of this.coins) { const d = c.pos.distanceTo(p); if (d < S.magnet * 2.2) { c.pos.lerp(p, ease(d < S.magnet ? 14 : 3, dt)); c.pos.addScaledVector(v, dt * 0.8); } if (d < 7) { c.got = true; this.count.coins++; this.gold.coins += max(1, Math.round(1.1 * S.coin * this.area.pay)); this.emit('coin'); } }
     for (const h of this.thermals) if (this.live && hypot(h.pos.x - p.x, h.pos.z - p.z) < h.r && p.y - h.pos.y < 520) { v.y += 11 * S.thermal * 0.8 ** this.count.thermals * dt; if (!h.used) { h.used = true; this.count.thermals++; this.emit('thermal'); } }
@@ -259,7 +267,7 @@ export class Flight {
     if (!this.live) { this.lock = null; this.firing = false; return; }
     const f = _f.set(sin(this.head) * cos(this.pitch), sin(this.pitch), -cos(this.head) * cos(this.pitch)); let best = null, score = 1e9;
     for (const e of this.targets) { const d = e.pos.distanceTo(p); if (e.hp <= 0 || d > S.lockRange * (e.boss ? 2 : 1)) continue; const off = Math.acos(clamp(_d.copy(e.pos).sub(p).dot(f) / d, -1, 1)); if (off > S.lockCone + e.r / d) continue; const sc = off * 500 + d * 0.6 - (e === this.lock ? 40 : 0) + (e.boss ? 60 : 0); if (sc < score) { score = sc; best = e; } }
-    if (best && best !== this.lock) this.emit('lock'); this.lock = best; this.firing = !!inp.fire || (S.autofire && !!best);
+    if (best && best !== this.lock) this.emit('lock'); this.lock = best; this.firing = !!inp.fire || (this.autofire && !!best);
     if (!this.firing) return;
     if (this.gunT <= 0) { this.gunT = 1 / S.rate; const to = best ? best.pos.clone() : p.clone().addScaledVector(f, S.lockRange), d = to.distanceTo(p); this.shots.push({ e: best, t: d / 1100, dmg: S.dmg }); this.emit('shot', { to, d }); }
     if (S.rockets && best && this.rocketT <= 0) { this.rocketT = 3 - 0.35 * S.rockets; const d = best.pos.distanceTo(p); this.shots.push({ e: best, t: d / 380, dmg: S.dmg * 6, rocket: true }); this.emit('missile', { e: best, t: d / 380 }); }

@@ -17,8 +17,8 @@ export const ENEMIES = {
 // Three playstyles. A plane line does one of the three jobs for you, and its tree makes that job stronger.
 export const ROLES = {
   dist: { name: 'Distance', planes: 'Strike planes', easy: 'Holds the best glide by itself. Let go of the controls and it still flies far.', key: 'Autopilot', pays: 'distance', frame: 'strike' },
-  guns: { name: 'Shooting', planes: 'Fighter jets', easy: 'Fires by itself at anything it locks. You only steer.', key: 'Auto-fire', pays: 'kills', frame: 'fighter' },
-  tricks: { name: 'Tricks', planes: 'Turboprops', easy: 'Does a trick by itself through every ring. E adds extra ones.', key: 'Auto-tricks', pays: 'tricks and rings', frame: 'turboprop' },
+  guns: { name: 'Shooting', planes: 'Fighter jets', easy: 'Wide auto-aim locks targets well off the nose. Other planes need the target straight ahead.', key: 'Wide auto-aim', pays: 'kills', frame: 'fighter' },
+  tricks: { name: 'Tricks', planes: 'Turboprops', easy: 'Does a trick by itself through every ring. Your own tricks add to it.', key: 'Auto-tricks', pays: 'tricks and rings', frame: 'turboprop' },
 };
 const n = (id, branch, col, row, name, max, cost, grow, text, req = {}, area = 0) => ({ id, branch, col, row, name, max, cost, grow, text, req, area });
 export const NODES = [
@@ -44,10 +44,10 @@ export const NODES = [
   n('crates', 'guns', 2, 2, 'Treasure maps', 4, 2400, 2.1, 'More gold crates in the sky.', { armor: 1 }),
   n('fever', 'guns', 3, 1, 'Gold fever', 4, 27000, 2.2, 'Kills at max combo pay double or more.', { rockets: 2 }, 1),
 
-  n('stunt', 'tricks', 0, 0, 'Stunt school', 8, 25, 1.85, '+25% gold from tricks. New tricks at levels 2, 4 and 6.'),
+  n('stunt', 'tricks', 0, 0, 'Stunt school', 8, 25, 1.85, '+25% gold from tricks. Unlocks Cobra (T) at level 1, Loop (B) at 3, Kulbit (G) at 5, Tumble (V) at 7.'),
   n('ringer', 'tricks', 0, 1, 'Wide rings', 6, 30, 1.9, 'Rings are bigger and pay 30% more.'),
   n('magnet', 'tricks', 0, 2, 'Coin magnet', 5, 30, 1.95, 'Pulls coins from further away.'),
-  n('rhythm', 'tricks', 1, 0, 'Rhythm', 6, 140, 1.95, 'Trick charges come back faster.', { stunt: 1 }),
+  n('rhythm', 'tricks', 1, 0, 'Rhythm', 6, 140, 1.95, 'Charges for special tricks come back faster.', { stunt: 1 }),
   n('combo', 'tricks', 1, 1, 'Showmanship', 6, 180, 2, 'Combos last longer and climb higher.', { ringer: 1 }),
   n('coins', 'tricks', 1, 2, 'Gold plating', 6, 160, 1.95, '+30% coin value.', { magnet: 1 }),
   n('pocket', 'tricks', 2, 0, 'Deep breath', 4, 1350, 2.2, 'Hold one more trick charge.', { rhythm: 2 }),
@@ -77,5 +77,5 @@ export const PLANE = Object.fromEntries(PLANES.map(p => [p.id, p]));
 export const DAILIES = {
   dist: [['Fly {n} m today', 'dist', 6000], ['Ride {n} thermals', 'thermals', 6], ['Hit {n} boost pads on the ramp', 'pads', 12], ['Land smoothly {n} times', 'smooth', 3], ['Get {n} perfect launches', 'perfect', 4]],
   guns: [['Shoot down {n} targets', 'kills', 30], ['Pop {n} balloons', 'k_balloon', 20], ['Down {n} drones', 'k_drone', 12], ['Open {n} gold crates', 'k_crate', 5]],
-  tricks: [['Do {n} tricks', 'tricks', 18], ['Fly through {n} rings', 'rings', 20], ['Collect {n} coins', 'coins', 60], ['Do {n} tricks near the ground', 'lowTricks', 4]],
+  tricks: [['Do {n} tricks', 'tricks', 30], ['Fly through {n} rings', 'rings', 20], ['Collect {n} coins', 'coins', 60], ['Do {n} tricks near the ground', 'lowTricks', 6]],
 };

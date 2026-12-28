@@ -1,6 +1,6 @@
 // Input, screens and the game loop.
 import { AREAS, NODES, NODE, ROLES, PLANES, PLANE } from './data.js';
-import { Flight, DT, TUNING, OUTRUN, clamp } from './flight.js';
+import { Flight, DT, TUNING, OUTRUN, TRICKS, clamp } from './flight.js';
 import { load, level, price, missing, canBuy, buy, affordable, dailyText, refreshDaily, settle, fresh, owns, planeNeeds, researched, setResearch, canBuyPlane, buyPlane, mastery } from './progress.js';
 import { World } from './scene.js';
 import { Sheet } from './sheet.js';
@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id), KEY = 'flight-fight', esc = s => St
 const num = n => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : Math.round(n).toLocaleString('en-US');
 const TABS = [['planes', 'Planes', 'dark'], ['dist', 'Distance', 'dist'], ['guns', 'Shooting', 'guns'], ['tricks', 'Tricks', 'tricks'], ['mix', 'Combos', 'mix'], ['daily', 'Daily', 'dark']];
 let save, flight, world, turn, mode = 'hangar', tab = 'planes', sel = 'band', pick = 'tub', acc = 0, prev = 0, toastT = 0, hintT = 0, told = {};
-const keys = {}, touch = { x: 0, y: 0, fire: false, boost: false, on: matchMedia('(pointer:coarse)').matches }; let trickTap = false;
+const keys = {}, touch = { x: 0, y: 0, fire: false, boost: false, on: matchMedia('(pointer:coarse)').matches }; let trickTap = null;
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const local = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 
@@ -83,16 +83,16 @@ $('shop').addEventListener('click', e => {
 function inspect() { mode = 'turn'; document.body.className = ''; turn ||= new Sheet(world.r, $('callouts')); turn.dom = null; turn.show(pick); $('turn').hidden = false; $('turnName').textContent = PLANE[pick].name; $('turnClose').focus(); }
 $('turnClose').addEventListener('click', () => { hangar(); world.setPlane(pick); });
 $('moveBtn').addEventListener('click', () => { turn.moving = !turn.moving; $('moveBtn').textContent = turn.moving ? 'Hold still' : 'Move parts'; });
-const KEYHELP = () => `<div class="keys"><b>A D or arrows</b><span>Steer</span><b>W S or arrows</b><span>Ramp: accelerate and brake. Air: ${save.invert ? 'nose down and up' : 'nose up and down'}</span><b>Space</b><span>Load the launch, then fire. Guns lock on by themselves</span><b>E</b><span>Trick</span><b>Shift</b><span>Afterburner, burns fuel faster</span><b>Q</b><span>Airbrake</span><b>Esc</b><span>Pause</span></div>`;
+const KEYHELP = () => `<div class="keys"><b>A D or arrows</b><span>Steer</span><b>W S or arrows</b><span>${save.wUp ? 'W nose up, S nose down' : 'S nose up, W nose down'}</span><b>Space</b><span>Load the launch, then hold it to accelerate down the ramp (S brakes). In the air it fires</span><b>E</b><span>Barrel roll, always free</span>${TRICKS.slice(1).map(t => `<b>${t[2]}</b><span>${t[0]}${level(save, 'stunt') >= t[3] ? '' : ', unlocks at Stunt school level ' + t[3]}</span>`).join('')}<b>Shift</b><span>Afterburner, burns fuel faster</span><b>Q</b><span>Airbrake</span><b>Esc</b><span>Pause</span></div>`;
 function settings() {
-  $('sheet').innerHTML = `<h2 id="sheetTitle">Settings</h2>${KEYHELP()}<div class="stack"><button id="soundBtn">${save.mute ? 'Sound is off' : 'Sound is on'}</button><button id="invBtn">${save.invert ? 'W and Up push the nose down' : 'W and Up pull the nose up'}</button><button id="wipe">Erase all progress</button><button id="shut" class="go">Done</button></div>`;
+  $('sheet').innerHTML = `<h2 id="sheetTitle">Settings</h2>${KEYHELP()}<div class="stack"><button id="soundBtn">${save.mute ? 'Sound is off' : 'Sound is on'}</button><button id="invBtn">${save.wUp ? 'W is nose up, S is nose down' : 'S is nose up, W is nose down'}</button><button id="autoBtn">Fighter jet auto-fire is ${save.autofire ? 'on' : 'off'}</button><button id="wipe">Erase all progress</button><button id="shut" class="go">Done</button></div>`;
   $('sheet').hidden = false; $('shut').focus();
 }
 
 // ---------- flight ----------
 function takeoff() {
-  wake(); mode = 'fly'; document.body.className = 'flying loading' + (touch.on ? ' touch' : ''); $('sheet').hidden = true; flight = new Flight(save); world.start(flight); acc = 0; told = {}; shown = {}; trickTap = false; for (const k in keys) keys[k] = false; Object.assign(touch, { x: 0, y: 0, fire: false, boost: false });
-  const S = flight.S; $('zone').style.cssText = `left:${(S.sweet - S.sweetW) * 100}%;width:${S.sweetW * 200}%`; $('auto').textContent = S.role ? ROLES[S.role].key + ' on' : ''; $('toast').textContent = ''; $('pops').innerHTML = ''; document.activeElement?.blur();
+  wake(); mode = 'fly'; document.body.className = 'flying loading' + (touch.on ? ' touch' : ''); $('sheet').hidden = true; flight = new Flight(save); world.start(flight); acc = 0; told = {}; shown = {}; trickTap = null; for (const k in keys) keys[k] = false; Object.assign(touch, { x: 0, y: 0, fire: false, boost: false });
+  const S = flight.S; $('zone').style.cssText = `left:${(S.sweet - S.sweetW) * 100}%;width:${S.sweetW * 200}%`; $('auto').textContent = S.role ? (flight.autofire ? 'Auto-fire' : ROLES[S.role].key) + ' on' : ''; $('moves').innerHTML = TRICKS.slice(0, S.tricks).map(t => `<span><kbd>${t[2]}</kbd> ${t[0]}</span>`).join(''); $('charges').classList.toggle('solo', S.tricks < 2); $('toast').textContent = ''; $('pops').innerHTML = ''; document.activeElement?.blur();
   hint(touch.on ? 'Hold Fire to load the launch. Let go in the yellow zone.' : 'Hold <kbd>Space</kbd> to load the launch. Let go in the yellow zone.', 99);
 }
 const hint = (t, s) => { $('hint').innerHTML = t; hintT = s; }, toast = (t, s = 1.3) => { $('toast').textContent = t; toastT = s; };
@@ -114,38 +114,42 @@ $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const id = b.id;
   if (id === 'again') takeoff(); if (id === 'toShop') hangar(); if (id === 'quit') flight.phase === 'load' || flight.phase === 'ramp' ? hangar() : finish();
   if (id === 'resume') { mode = 'fly'; $('sheet').hidden = true; b.blur(); } if (id === 'shut') { $('sheet').hidden = true; $('settings').focus(); }
-  if (id === 'soundBtn') { save.mute = sound.muted = !save.mute; store(); settings(); } if (id === 'invBtn') { save.invert = !save.invert; store(); settings(); }
+  if (id === 'soundBtn') { save.mute = sound.muted = !save.mute; store(); settings(); } if (id === 'invBtn') { save.wUp = !save.wUp; store(); settings(); } if (id === 'autoBtn') { save.autofire = !save.autofire; store(); settings(); }
   if (id === 'wipe') { if (b.dataset.sure) { save = load(fresh()); sound.muted = false; store(); tab = 'planes'; sel = 'band'; pick = 'tub'; hangar(); } else { b.dataset.sure = 1; b.textContent = 'Press again to erase everything'; } }
 });
 $('pause').addEventListener('click', pause); addEventListener('blur', pause); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('keydown', e => {
   if (e.code === 'Escape' && mode === 'turn') return $('turnClose').click(); if (e.code === 'Escape' && mode === 'pause') return $('resume').click();
   if (mode !== 'fly' || e.ctrlKey || e.metaKey) return; if (/^(Space|Arrow|Tab)/.test(e.code)) e.preventDefault(); if (e.repeat) return;
-  keys[e.code] = true; if (e.code === 'KeyE') trickTap = true; if (e.code === 'Escape' || e.code === 'KeyP') pause();
+  keys[e.code] = true; const tr = TRICKS.findIndex(t => e.code === 'Key' + t[2]); if (tr >= 0) trickTap = tr; if (e.code === 'Escape' || e.code === 'KeyP') pause();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !touch.on) { touch.on = true; if (mode === 'fly') document.body.classList.add('touch'); } });
-const hold = (id, k) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); wake(); try { b.setPointerCapture(e.pointerId); } catch {} if (k) touch[k] = true; else trickTap = true; }); if (k) for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => { touch[k] = false; }); };
+const hold = (id, k) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); wake(); try { b.setPointerCapture(e.pointerId); } catch {} if (k) touch[k] = true; else trickTap = 'next'; }); if (k) for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => { touch[k] = false; }); };
 hold('tFire', 'fire'); hold('tBoost', 'boost'); hold('tTrick');
 { const s = $('stick'), nub = s.firstElementChild; let id = null; const set = (x, y) => { const l = Math.max(1, Math.hypot(x, y)); touch.x = x / l; touch.y = y / l; nub.style.transform = `translate(${touch.x * 42}px,${-touch.y * 42}px)`; }, at = e => { const r = s.getBoundingClientRect(); set((e.clientX - r.left - r.width / 2) / 52, -(e.clientY - r.top - r.height / 2) / 52); };
   s.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; try { s.setPointerCapture(id); } catch {} at(e); }); s.addEventListener('pointermove', e => { if (e.pointerId === id) at(e); }); for (const t of ['pointerup', 'pointercancel']) s.addEventListener(t, e => { if (e.pointerId === id) { id = null; set(0, 0); } }); }
 
 function input() {
   const k = (...a) => a.some(c => keys[c]) ? 1 : 0, dz = v => Math.abs(v) < 0.14 ? 0 : v, air = flight.phase !== 'ramp', space = !!(keys.Space || touch.fire);
-  let y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') || dz(touch.y); if (air && save.invert) y = -y;
-  const trick = trickTap; trickTap = false; return { x: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') || dz(touch.x), y: touch.on && !air && !y ? 1 : y, load: space, fire: space, boost: !!(k('ShiftLeft', 'ShiftRight') || touch.boost), brake: !!keys.KeyQ, trick };
+  const w = k('KeyW', 'ArrowUp'), s = k('KeyS', 'ArrowDown');
+  // ramp: Space goes, S brakes. Air: S pulls the nose up like a flight stick, unless swapped in Settings.
+  const y = air ? (save.wUp ? w - s : s - w) || dz(touch.y) : s ? -1 : space || w ? 1 : dz(touch.y);
+  const trick = trickTap; trickTap = null; return { x: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') || dz(touch.x), y: touch.on && !air && !y ? 1 : y, load: space, fire: space, boost: !!(k('ShiftLeft', 'ShiftRight') || touch.boost), brake: !!keys.KeyQ, trick };
 }
 function events() {
   const f = flight, p = f.pos, W = world;
   for (const e of f.events) switch (e.type) {
-    case 'release': document.body.classList.remove('loading'); play(e.grade === 'perfect' ? 'perfect' : 'launch'); toast({ perfect: 'Perfect launch', good: 'Good launch', soft: 'Soft launch', late: 'Held too long' }[e.grade]); hint(touch.on ? 'Steer onto the blue boost pads.' : 'Hold <kbd>W</kbd> to accelerate. Steer onto the blue pads with <kbd>A</kbd> <kbd>D</kbd>.', 4); break;
+    case 'release': document.body.classList.remove('loading'); play(e.grade === 'perfect' ? 'perfect' : 'launch'); toast({ perfect: 'Perfect launch', good: 'Good launch', soft: 'Soft launch', late: 'Held too long' }[e.grade]); hint(touch.on ? 'Steer onto the blue boost pads.' : 'Hold <kbd>Space</kbd> to accelerate. Steer onto the blue pads with <kbd>A</kbd> <kbd>D</kbd>.', 4); break;
     case 'pad': play('nitro'); W.shake = 1; break;
-    case 'launch': play('launch'); W.shake = 1.4; toast(Math.round(e.v * 3.6) + ' km/h', 1.2); hintT = 0; $('hint').textContent = ''; teach('steer', 3, 'Fly through the gold rings with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrows.', 'Fly through the gold rings with the stick.'); break;
+    case 'launch': play('launch'); W.shake = 1.4; toast(Math.round(e.v * 3.6) + ' km/h', 1.2); hintT = 0; $('hint').textContent = ''; teach('steer', 3, `Fly through the gold rings. <kbd>A</kbd> <kbd>D</kbd> turn, <kbd>${save.wUp ? 'W' : 'S'}</kbd> climbs, <kbd>${save.wUp ? 'S' : 'W'}</kbd> dives.`, 'Fly through the gold rings with the stick.'); break;
     case 'shot': play('pea'); W.tracer(e.to); break;
     case 'missile': play('rocket'); W.missile(e.e, e.t); break;
     case 'hit': play('hit'); W.puff(e.pos, 2, ['#fff', '#ffcf70'], 14, 1.4, 0.35); if (e.crit) pop(e.pos, 'Weak spot'); break;
     case 'kill': play('kill'); W.puff(e.pos, e.kind === 'boss' ? 90 : 20, e.kind === 'balloon' ? ['#e2382a', '#f4b81c', '#f7f4ea'] : ['#ffb050', '#ff7a2e', '#5b5752', '#38383a'], e.kind === 'boss' ? 60 : 26, e.kind === 'boss' ? 14 : 5); pop(e.pos, '+' + num(e.gold)); if (e.kind === 'boss') { W.shake = 3; toast(f.area.boss + ' is beaten', 2.6); play('win'); } break;
-    case 'trick': play('trick'); pop(p, e.name + ' +' + num(e.gold)); break;
+    case 'trick': play('trick'); pop(p, e.name + (e.repeat ? ' again +' : ' +') + num(e.gold)); break;
+    case 'locked': play('no'); toast(TRICKS[e.kind][0] + ' unlocks at Stunt school level ' + TRICKS[e.kind][3]); break;
+    case 'empty': play('no'); pop(p, 'No charge left'); break;
     case 'spin': play('spin'); break; case 'charge': play('charge'); break; case 'coin': play('coin'); break;
     case 'spray': W.puff(p, 16, ['#fff', '#ffd35a'], 60, 2, 0.5); break;
     case 'ring': play('ring'); pop(p, '+' + num(e.gold)); break;
@@ -173,14 +177,14 @@ function hud(dt) {
   const pip = f.charges + '/' + S.pocket; if (shown.pip !== pip) { shown.pip = pip; $('pips').innerHTML = '<b class="on"></b>'.repeat(f.charges) + '<b></b>'.repeat(S.pocket - f.charges); }
   marker('lock', f.lock?.pos); marker('ringMark', f.live && f.rings.find(r => !r.state && r.pos.z < f.pos.z - 40)?.pos, true);
   // one lesson at a time, only on the first flights
-  if (f.live) { if (f.lock && !S.autofire) teach('gun', 4, 'Locked on. Hold <kbd>Space</kbd> to fire.', 'Locked on. Hold Fire.'); else if (save.runs > 0 && f.airT > 9 && f.charges && !S.autotrick) teach('trick', 5, 'Press <kbd>E</kbd> for a trick when there is nothing to shoot.', 'Tap Trick when there is nothing to shoot.'); else if (save.runs > 1 && f.airT > 2 && f.fuel > 2) teach('burn', 5, 'Hold <kbd>Shift</kbd> for the afterburner.', 'Hold Boost for the afterburner.'); }
+  if (f.live) { if (f.lock && !f.autofire) teach('gun', 4, 'Locked on. Hold <kbd>Space</kbd> to fire.', 'Locked on. Hold Fire.'); else if (save.runs > 0 && f.airT > 9 && !f.lock) teach('trick', 5, S.tricks > 1 ? 'Mix <kbd>E</kbd> and <kbd>T</kbd>. The same trick twice in a row pays less.' : 'Press <kbd>E</kbd> to barrel roll for trick gold.', 'Tap Trick when there is nothing to shoot.'); else if (save.runs > 1 && f.airT > 2 && f.fuel > 2) teach('burn', 5, 'Hold <kbd>Shift</kbd> for the afterburner.', 'Hold Boost for the afterburner.'); }
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').textContent = ''; if (hintT > 0 && (hintT -= dt) <= 0) $('hint').textContent = '';
 }
 function frame(now) {
   const ms = now - prev, dt = Math.min(0.05, ms / 1000 || 0); prev = now; requestAnimationFrame(frame);
   if (mode === 'turn') return turn.draw(dt);
   if (mode === 'fly') {
-    acc += dt; if (acc >= DT) { const i = input(); while (acc >= DT) { acc -= DT; flight.step(i); i.trick = false; } } events(); hud(dt);
+    acc += dt; if (acc >= DT) { const i = input(); while (acc >= DT) { acc -= DT; flight.step(i); i.trick = null; } } events(); hud(dt);
     if (ms < 250) world.govern(ms); if (flight.over) finish();
   }
   flightSound(TUNING.audio, { on: mode === 'fly', speed: flight.speed, throttle: flight.throttle, burn: world.burn, stall: flight.buffet, prop: PLANE[flight.S.plane].frame === 'turboprop' });

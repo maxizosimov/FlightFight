@@ -1,6 +1,6 @@
 // Save data, shop rules and daily challenges. No DOM.
 import { NODES, NODE, AREAS, DAILIES, PLANES, PLANE } from './data.js';
-export const fresh = () => ({ v: 1, money: 0, lv: {}, area: 0, open: 1, bossHp: {}, best: [0, 0, 0, 0], runs: 0, daily: null, streak: 0, invert: false, mute: false, won: false, plane: 'tub', planes: ['tub'], research: null, rp: {}, spare: 0, xp: {} });
+export const fresh = () => ({ v: 1, money: 0, lv: {}, area: 0, open: 1, bossHp: {}, best: [0, 0, 0, 0], runs: 0, daily: null, streak: 0, wUp: false, autofire: false, mute: false, won: false, plane: 'tub', planes: ['tub'], research: null, rp: {}, spare: 0, xp: {} });
 
 export function load(raw) {
   const s = fresh();
@@ -17,7 +17,7 @@ export function load(raw) {
     s.area = Math.max(0, Math.min(s.open - 1, s.area | 0));
   }
   s.bossHp = Object.fromEntries(Object.entries(s.bossHp || {}).filter(([k, v]) => AREAS[k] && v > 0).map(([k, v]) => [k, Math.min(v, AREAS[k].bossHp)]));
-  delete s.contracts; delete s.weapon;
+  delete s.invert; delete s.contracts; delete s.weapon;
   refreshDaily(s);
   return s;
 }

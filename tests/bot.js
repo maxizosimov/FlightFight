@@ -16,7 +16,7 @@ export function flyOnce(save, seed, { fire = true, tricks = true, chase = 'all',
         if (goal && !slow) { const d = Math.max(60, p.z - goal.pos.z); inp.x = clamp(((goal.pos.x - p.x) / d - v.x / -v.z) * 4 + wob, -1, 1); if (chase !== 'none') inp.y = clamp(((goal.pos.y - p.y) / d - v.y / -v.z) * 4 + wob, -1, 1); if (!f.fuel && inp.y > 0) inp.y = 0; }
         if (Math.abs(inp.x || 0) < 0.12) inp.x = 0; if (Math.abs(inp.y || 0) < 0.12) inp.y = 0;
         if (low && !slow) inp.y = Math.max(inp.y || 0, 0.4); if (slow) inp.y = 0;
-        inp.fire = fire && !!f.lock; inp.boost = f.fuel > 0 && f.alt < 60; inp.trick = tricks && f.charges > 0 && n % 27 === 0;
+        inp.fire = fire && !!f.lock; inp.boost = f.fuel > 0 && f.alt < 60; inp.trick = tricks && n % 27 === 0 && (f.charges > 0 || f.stale[0] < 0.5) ? 'next' : false;
       }
     }
     f.step(inp); inp.trick = false; f.events.length = 0;

@@ -75,7 +75,8 @@ footer{display:flex;gap:8px;flex:none}
 body:not(.loading) #load{display:none}
 #hint{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100% - 32px));text-align:center;background:#17232be6;border-radius:6px;padding:8px 16px;font-weight:700}
 #hint:empty,#toast:empty{display:none}
-#hint kbd{font:700 15px var(--head);background:#fff;color:var(--ink);border-radius:4px;padding:1px 7px;margin:0 1px}
+#moves{display:grid;gap:4px;margin-bottom:6px}#charges.solo #chargeRow,body.touch #moves{display:none}
+#hint kbd,#moves kbd{text-shadow:none;font:700 15px var(--head);background:#fff;color:var(--ink);border-radius:4px;padding:1px 7px;margin:0 1px}
 #toast{position:absolute;left:50%;top:17%;transform:translateX(-50%);font-size:clamp(28px,4.6vw,46px);line-height:1.05;text-align:center;width:92%}
 #stall{position:absolute;left:50%;top:64%;transform:translateX(-50%);background:var(--go);padding:5px 14px;border-radius:4px;font-weight:700;opacity:0;white-space:nowrap}#stall.on{opacity:1}
 #lock,#ringMark{position:absolute;left:0;top:0;width:46px;height:46px;margin:-23px;display:none}
