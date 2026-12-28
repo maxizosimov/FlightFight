@@ -1,9 +1,13 @@
 // Save data, shop rules and daily challenges. No DOM.
 import { NODES, NODE, AREAS, DAILIES, PLANES, PLANE } from './data.js';
-export const fresh = () => ({ v: 1, money: 0, lv: {}, area: 0, open: 1, bossHp: {}, best: [0, 0, 0, 0], runs: 0, daily: null, streak: 0, wUp: false, autofire: false, mute: false, won: false, plane: 'tub', planes: ['tub'], research: null, rp: {}, spare: 0, xp: {} });
+export const fresh = () => ({ v: 1, money: 0, lv: {}, area: 0, open: 1, bossHp: {}, best: [0, 0, 0, 0], runs: 0, daily: null, streak: 0, wUp: false, autofire: false, admin: false, mute: false, won: false, plane: 'tub', planes: ['tub'], research: null, rp: {}, spare: 0, xp: {} });
 
 // A new game. Sound and control choices stay, everything earned goes.
 export const restart = s => load({ ...fresh(), mute: s.mute, wUp: s.wUp, autofire: s.autofire });
+
+// Admin mode is a separate save with everything open, for trying things out.
+export const GOLD_MODE = 1e12;
+export const adminSave = (raw, from) => load({ ...fresh(), ...(raw?.v === 1 ? raw : {}), admin: true, money: GOLD_MODE, open: AREAS.length, planes: PLANES.map(p => p.id), research: null, mute: from.mute, wUp: from.wUp, autofire: from.autofire });
 
 export function load(raw) {
   const s = fresh();
@@ -27,6 +31,7 @@ export function load(raw) {
 export const level = (s, id) => s.lv[id] || 0;
 export const price = (s, id) => Math.round(NODE[id].cost * NODE[id].grow ** level(s, id) / 5) * 5;
 export function missing(s, id) {
+  if (s.admin) return [];
   const d = NODE[id], out = Object.entries(d.req).filter(([k, v]) => level(s, k) < v).map(([k, v]) => NODE[k].name + (NODE[k].max > 1 ? ' level ' + v : ''));
   if (s.open <= d.area) out.push('beat ' + AREAS[d.area - 1].boss);
   return out;

@@ -17,7 +17,7 @@ export const TUNING = {
     minAuthority: 0.14, stallAuthority: 0.35, highSpeed: 190,   // controls stiffen above this
     stallNoseDrop: 0.75, stallShake: 0.5, homing: 0.14, maxHeading: 1.15,
   },
-  engine: { thrust: 3.1, burnerThrust: 2.1, burnerFuel: 2.6, spool: 2.2 },
+  engine: { thrust: 3.1, burnerThrust: 1.25, burnerFuel: 1, idle: 0.3, spool: 5 },
   ramp: { length: 280, width: 22, drop: 58, lip: 13, height: 46, accel: 5, brake: 16, steer: 15, pad: 5.5, lanes: 3, rows: 5, loadTime: 1.35 },
   ground: { bounce: 0.42, roll: 0.8, belly: 11, scrape: 0.3 },
   camera: { fov: 60, speedFov: 12, burnerFov: 13, topSpeed: 230, distance: 21, height: 5.6, lag: 5, lookAhead: 34, bank: 0.32, shake: 0.35 },
@@ -41,18 +41,19 @@ export const treeLevels = lv => NODES.reduce((o, d) => (o[d.branch] = (o[d.branc
 export function stats(lv, plane = 'tub', skill = 0) {
   const l = k => lv[k] || 0, P = PLANE[plane], T = treeLevels(lv), k = P.rank * (1 + 0.08 * skill), own = r => P.line === r ? k : 0;
   const F = own('guns'), H = own('dist'), A = own('tricks'), all = 1 + 0.2 * l('ace'), master = r => (1 + 0.008 * T[r]) * all;
+  const rk = r => P.line === r ? P.rank : 0, dR = rk('dist'), gR = rk('guns'), tR = rk('tricks'), school = max(l('stunt'), tR >= 2 ? 1 : 0);
   return {
     plane, role: P.line, autopilot: P.line === 'dist', autotrick: P.line === 'tricks',
-    catapult: 24 + 2.6 * l('band') + 1.5 * P.rank, sweet: 0.68, sweetW: 0.06 + 0.014 * l('sweet'), pad: TUNING.ramp.pad * (1 + 0.25 * l('pads')),
-    lift: (1 + 0.055 * l('wings')) * (1 + 0.05 * H), drag: 0.945 ** l('slick') * 0.955 ** H * 0.985 ** P.rank,
-    thrust: TUNING.engine.thrust + 0.6 * l('thrust') + 0.55 * P.rank + 0.2 * H, burner: TUNING.engine.burnerThrust + 0.3 * l('burner'),
-    fuel: 4 + 1.8 * l('tank') + 0.7 * P.rank + 1.3 * H, thermal: 1 + 0.25 * l('thermal') + 0.12 * H,
-    agility: 1 + 0.05 * P.rank + 0.05 * A, dmg: 4.2 * (1 + 0.3 * l('calibre')) * (1 + 0.2 * F), rate: 6 * (1 + 0.16 * l('rate')) * (1 + 0.05 * F),
-    lockRange: 340 + 55 * l('lock') + 35 * F, lockCone: P.line === 'guns' ? 0.42 + 0.035 * l('lock') + 0.02 * F : 0.09 + 0.012 * l('lock'), crit: 0.08 * l('crit'), blast: l('blast'), rockets: l('rockets'), strafe: 0.0022 * l('strafe'),
+    catapult: 24 + 2.6 * l('band') + 1.5 * P.rank, sweet: 0.68, sweetW: 0.06 + 0.014 * l('sweet'), pad: TUNING.ramp.pad * (1 + 0.25 * l('pads')) * (dR >= 3 ? 1.5 : 1),
+    lift: (1 + 0.055 * l('wings')) * (1 + 0.05 * H) * (dR >= 5 ? 1.08 : 1), drag: 0.945 ** l('slick') * 0.93 ** H * (dR >= 5 ? 0.9 : 1) * 0.985 ** P.rank,
+    thrust: TUNING.engine.thrust + 0.6 * l('thrust') + 0.55 * P.rank + 0.25 * H, burner: (TUNING.engine.burnerThrust + 0.18 * l('burner')) * (dR >= 4 ? 1.4 : 1),
+    fuel: 4 + 1.8 * l('tank') + 0.7 * P.rank + 1.6 * H + (dR >= 2 ? 4 : 0), thermal: 1 + 0.25 * l('thermal') + 0.12 * H,
+    agility: 1 + 0.05 * P.rank + 0.05 * A, dmg: 4.2 * (1 + 0.3 * l('calibre')) * (1 + 0.5 * F), rate: 6 * (1 + 0.16 * l('rate')) * (gR >= 2 ? 1.35 : 1),
+    lockRange: 340 + 55 * l('lock') + 55 * F, lockCone: P.line === 'guns' ? 0.38 + 0.035 * l('lock') + 0.04 * F : 0.09 + 0.012 * l('lock'), crit: 0.08 * l('crit') + (gR >= 5 ? 0.15 : 0), blast: l('blast') + (gR >= 4 ? 1 : 0), rockets: l('rockets') + (gR >= 3 ? 1 : 0), twin: gR >= 2, strafe: 0.0022 * l('strafe'),
     tough: 0.1 * 0.75 ** l('armor'), crates: l('crates'), fever: l('fever'),
-    fans: (1 + 0.3 * l('fans')) * master('dist') * (1 + 0.22 * H), bounty: (1 + 0.25 * l('bounty')) * master('guns') * (1 + 0.14 * F), stunt: (1 + 0.25 * l('stunt')) * master('tricks') * (1 + 0.16 * A),
-    ringR: 15 + 1.6 * l('ringer') + 0.8 * A, ringPay: (1 + 0.3 * l('ringer')) * (1 + 0.14 * A) * all, magnet: 13 + 7 * l('magnet'), coin: (1 + 0.3 * l('coins')) * all,
-    tricks: TRICKS.filter(t => l('stunt') >= t[3]).length, rhythm: 8 / (1 + 0.2 * l('rhythm') + 0.15 * A), pocket: 2 + l('pocket'), trickTime: 1.05 - 0.03 * A, hop: 2 + 1.6 * l('hop') + 0.5 * A, encore: 0.12 * l('encore'), spray: l('spray'), swing: 0.35 * l('swing'),
+    fans: (1 + 0.3 * l('fans')) * master('dist') * (1 + 0.22 * H), bounty: (1 + 0.25 * l('bounty')) * master('guns') * (1 + 0.14 * F), stunt: (1 + 0.25 * l('stunt')) * master('tricks') * (1 + 0.3 * A),
+    ringR: 15 + 1.6 * l('ringer') + 1.5 * A, ringPay: (1 + 0.3 * l('ringer')) * (1 + 0.14 * A) * all, magnet: 13 + 7 * l('magnet'), coin: (1 + 0.3 * l('coins')) * all,
+    tricks: TRICKS.filter(t => school >= t[3]).length, rhythm: 8 / (1 + 0.2 * l('rhythm') + 0.15 * A), pocket: 2 + l('pocket') + (tR >= 3 ? 1 : 0), trickTime: 1.05 - 0.03 * A, hop: 2 + 1.6 * l('hop') + 0.5 * A, encore: 0.12 * l('encore') + (tR >= 5 ? 0.15 : 0), spray: l('spray') + (tR >= 4 ? 1 : 0), swing: 0.35 * l('swing'),
     comboTime: 5 + 0.7 * l('combo'), comboCap: 2 + 0.25 * l('combo'), sponsor: 1 + 0.1 * l('sponsor'), taunt: 0.03 + 0.005 * l('stunt') + 0.008 * A,
   };
 }
@@ -135,7 +136,7 @@ export class Flight {
   fly(inp, dt) {
     const A = TUNING.aero, C = TUNING.control, S = this.S, p = this.pos, v = this.vel, spd = max(1, v.length()); this.airT += dt; this.speed = spd;
     const path = asin(clamp(v.y / spd, -1, 1)), track = atan2(v.x, -v.z), held = this.trick && this.trick.kind, turn = held ? 0 : clamp(inp.x || 0, -1, 1), pull = held ? 0 : clamp(inp.y || 0, -1, 1);
-    const k = A.wing * S.lift, slopeCL = A.maxLift / A.stallAngle;
+    const k = A.wing * S.lift * this.area.air, slopeCL = A.maxLift / A.stallAngle;
 
     // airspeed-dependent authority
     let auth = clamp((spd / C.fullAuthority) ** 1.5, C.minAuthority, 1) * (spd > C.highSpeed ? C.highSpeed / spd : 1); if (this.stalled) auth *= C.stallAuthority; this.authority = auth;
@@ -149,7 +150,7 @@ export class Flight {
     const best = sqrt(A.gravity / (k * 0.55)); let want = 0;
     if (pull) { const room = clamp((A.stallAngle * 0.92 - this.aoa) / 0.06, 0, 1); want = pull * C.pitchRate * S.agility * auth * (pull > 0 && spd > best * 0.85 ? room : 1); }
     else {
-      const powered = this.fuel > 0, aim = S.autopilot ? (powered ? clamp((260 - this.alt) * 0.002, -0.08, 0.16) - clamp((best * 0.95 - spd) * 0.012, 0, 0.35) : clamp((spd - best) * 0.012, -0.32, 0.12) - 0.09) : path - clamp((best - spd) * 0.02, 0, 0.3) - (path > 0.12 ? (path - 0.12) * 0.5 : 0);
+      const powered = this.burning, aim = S.autopilot ? (powered ? clamp((260 - this.alt) * 0.002, -0.08, 0.16) - clamp((best * 0.95 - spd) * 0.012, 0, 0.35) : clamp((spd - best) * 0.012, -0.32, 0.12) - 0.09) : path - clamp((best - spd) * 0.02, 0, 0.3) - (path > 0.12 ? (path - 0.12) * 0.5 : 0);
       want = clamp((aim + level - this.pitch) * 3, -1, 1) * C.pitchRate * auth;
     }
     if (this.stalled) want -= C.stallNoseDrop * clamp(this.pitch - path + 0.5, 0, 1);
@@ -166,13 +167,15 @@ export class Flight {
     this.g = CL * q / A.gravity;
 
     // engine
-    const powered = this.fuel > 0; this.burning = powered && !!inp.boost; const want2 = powered ? 1 : 0; this.throttle += (want2 - this.throttle) * ease(TUNING.engine.spool, dt);
-    if (powered) { this.fuel = max(0, this.fuel - dt * (this.burning ? TUNING.engine.burnerFuel : 1)); if (!this.fuel) this.emit('dry'); }
-    const thrust = S.thrust * this.throttle * (this.burning ? S.burner * 1.25 : 1);
+    // the engine only pushes, and only uses fuel, while boost is held
+    const powered = this.burning = this.fuel > 0 && !!inp.boost, want2 = powered ? 1 : TUNING.engine.idle; this.throttle += (want2 - this.throttle) * ease(TUNING.engine.spool, dt);
+    if (powered) { this.fuel = max(0, this.fuel - dt * TUNING.engine.burnerFuel); if (!this.fuel) this.emit('dry'); }
+    const thrust = powered ? S.thrust * this.throttle * S.burner : 0;
 
     // lift is square to the airflow; its sideways part is boosted for tighter arcade turns
     const lift = _l.crossVectors(right, _d.copy(v).multiplyScalar(1 / spd)).normalize().multiplyScalar(CL * q); lift.x *= A.turnGain; lift.z *= A.turnGain; lift.addScaledVector(_d, -lift.dot(_d));   // the boost must not add energy
     v.addScaledVector(lift, dt); v.addScaledVector(_d, -CD * q * dt); v.addScaledVector(f, thrust * dt); v.addScaledVector(right, -vr * min(1, A.sideGrip * spd * dt)); v.y -= A.gravity * dt;
+    if (this.area.sway && this.alt > 20) v.x += this.area.sway * sin(this.airT * 0.9) * sin(this.airT * 0.37 + 1) * dt;
     if (p.y > A.ceiling) v.y -= (p.y - A.ceiling) * 0.1 * dt;
     if (this.trick) { const h = S.hop * this.trick.fresh * 0.9 ** this.trickN / S.trickTime * dt; v.y += h * 0.8; v.addScaledVector(f, h * 0.6); if (this.trick.kind === 1) v.multiplyScalar(1 - 0.05 * dt / S.trickTime); }   // a cobra bleeds a little speed
     p.addScaledVector(v, dt);
@@ -238,7 +241,7 @@ export class Flight {
         const from = p.clone().lerp(at, 0.55); for (let i = 0; i < 6; i++) { const c = at.clone(); c.z += (i + 1) * 17; c.y = max(this.ground(c.x, c.z) + 8, c.y - (i + 1) * 0.6); this.coins.push({ id: ++this.id, pos: c }); } void from;
         this.next.ring += 330 + R() * 170;
       }
-      while (sees > this.next.thermal) { const at = spot(this.next.thermal, 200, 0); at.y = this.ground(at.x, at.z); this.thermals.push({ id: ++this.id, pos: at, r: 42 + 5 * S.thermal, used: false }); this.next.thermal += (1000 + R() * 700) / S.thermal; }
+      while (sees > this.next.thermal) { const at = spot(this.next.thermal, 200, 0); at.y = this.ground(at.x, at.z); this.thermals.push({ id: ++this.id, pos: at, r: 42 + 5 * S.thermal, used: false }); this.next.thermal += (1000 + R() * 700) / S.thermal / this.area.rise; }
       if (!this.boss && this.dist > this.area.bossAt) { this.boss = { boss: true, id: ++this.id, type: 'boss', pos: p.clone().add(_d.set(0, 30, -520)), vel: new Vector3(), hp: this.bossHp, max: this.area.bossHp, r: 34, t: 0, cd: 3, flash: 0 }; this.targets.push(this.boss); this.emit('boss'); }
       if (this.boss && !this.bossDown && this.dist > this.area.bossAt * OUTRUN) { this.emit('outrun'); this.kill(this.boss); }
     }
@@ -253,7 +256,7 @@ export class Flight {
     for (const b of this.foe) { b.pos.addScaledVector(b.vel, dt); b.t -= dt; if (b.pos.distanceTo(p) < 4.5) { b.t = 0; this.hurt(); } }
     for (const r of this.rings) if (!r.state && p.z < r.pos.z) {
       r.state = hypot(p.x - r.pos.x, p.y - r.pos.y) < r.r + 2 ? 1 : -1;
-      if (r.state > 0) { this.count.rings++; this.bump(); this.charge(); const g = Math.round(5 * S.ringPay * this.area.pay * this.mult); this.gold.rings += g; v.multiplyScalar(1 + 2.2 * 0.94 ** this.count.rings / max(30, v.length())); this.emit('ring', { gold: g }); if (S.autotrick) this.doTrick('next', true); }
+      if (r.state > 0) { this.count.rings++; this.bump(); this.charge(); const g = Math.round(5 * S.ringPay * this.area.pay * this.mult); this.gold.rings += g; v.multiplyScalar(1 + 2.2 * 0.94 ** this.count.rings / max(30, v.length())); if (this.area.sway && this.fuel < S.fuel) this.fuel = min(S.fuel, this.fuel + 0.9 * 0.7 ** this.count.rings); this.emit('ring', { gold: g }); if (S.autotrick) this.doTrick('next', true); }
     }
     for (const c of this.coins) { const d = c.pos.distanceTo(p); if (d < S.magnet * 2.2) { c.pos.lerp(p, ease(d < S.magnet ? 14 : 3, dt)); c.pos.addScaledVector(v, dt * 0.8); } if (d < 7) { c.got = true; this.count.coins++; this.gold.coins += max(1, Math.round(1.1 * S.coin * this.area.pay)); this.emit('coin'); } }
     for (const h of this.thermals) if (this.live && hypot(h.pos.x - p.x, h.pos.z - p.z) < h.r && p.y - h.pos.y < 520) { v.y += 11 * S.thermal * 0.8 ** this.count.thermals * dt; if (!h.used) { h.used = true; this.count.thermals++; this.emit('thermal'); } }
@@ -289,5 +292,16 @@ export class Flight {
     if (S.sponsor > 1) lines.push(['Sponsors', r(lines.reduce((a, l) => a + l[1], 0) * (S.sponsor - 1))]);
     return { area: this.ai, lines: lines.filter(l => l[1] > 0), count: c, bossDown: this.bossDown, bossHp: this.boss ? this.bossHp : null };
   }
+}
+// What a plane can do with your current upgrades, for comparing planes. Range is a perfect launch, then boost until empty and glide, over flat ground.
+const ranges = new Map();
+export function figures(save, id) {
+  const m = mastery(save, id), S = stats(save.lv, id, m), key = JSON.stringify([id, m, save.area, save.lv]);
+  if (!ranges.has(key)) {
+    const f = new Flight({ ...save, plane: id }, 1); f.world = f.guns = () => {}; f.ground = () => 0; f.pads = []; f.bounces = 0; let n = 0;
+    while (f.phase !== 'ground' && n++ < 20000) f.step({ load: f.power < f.S.sweet, y: f.phase === 'ramp' ? 1 : 0, boost: true }, 1 / 40);
+    if (ranges.size > 60) ranges.clear(); ranges.set(key, f.dist);
+  }
+  return { range: ranges.get(key), damage: S.dmg * S.rate * (1 + 2 * S.crit), aim: S.lockCone * 360 / PI, trick: S.stunt, ring: S.ringR * 2 };
 }
 const _f = new Vector3(), _u = new Vector3(), _r = new Vector3(), _d = new Vector3(), _l = new Vector3(), _n = new Vector3();

@@ -1,6 +1,6 @@
 // Turnaround sheet: 3/4 view with callouts of the moving parts, plus front, side and top at one scale.
 import * as THREE from '../vendor/three.module.min.js';
-import { PLANE } from './data.js';
+import { PLANE, painted } from './data.js';
 import { buildAircraft, discard } from './aircraft.js';
 const NAMES = { slat: 'Slats', flap: 'Flaps', aileron: 'Ailerons', elevator: 'Tailplane', rudder: 'Rudder', airbrake: 'Airbrake', gear: 'Landing gear', nozzle: 'Nozzle', prop: 'Propeller', intake: 'Intake', canopy: 'Canopy' };
 export function studioEnv(renderer) {
@@ -10,7 +10,7 @@ export function studioEnv(renderer) {
 }
 export class Sheet {
   constructor(renderer, el) { this.r = renderer; this.el = el; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dfe3e2'); this.sun = new THREE.DirectionalLight('#fff3e0', 1.25); this.sun.position.set(9, 16, -10); this.scene.add(this.sun, new THREE.HemisphereLight('#ffffff', '#8b8f8c', 0.7)); this.persp = new THREE.PerspectiveCamera(24, 1, 1, 200); this.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 120); this.moving = true; this.t = 0; }
-  show(id) { this.scene.environment ||= studioEnv(this.r); if (this.model) { this.scene.remove(this.model); discard(this.model); } this.model = buildAircraft(PLANE[id]); this.scene.add(this.model); this.frame = PLANE[id].frame; }
+  show(id, area = 0) { this.scene.environment ||= studioEnv(this.r); if (this.model) { this.scene.remove(this.model); discard(this.model); } this.model = buildAircraft(painted(PLANE[id], area)); this.scene.add(this.model); this.frame = PLANE[id].frame; }
   draw(dt) {
     const { r, model: m, persp: c, ortho: o } = this, u = m.userData, W = innerWidth, H = innerHeight, tall = W < 760, top = 64, h1 = Math.round((H - top) * (tall ? 0.52 : 0.56)), h2 = H - top - h1; this.t += this.moving ? dt : 0;
     const w = this.moving ? Math.sin(this.t * 1.5) : 0, a = this.moving ? 0.5 - 0.5 * Math.cos(this.t * 0.9) : 0; u.pose({ aileron: w, elevator: w, rudder: w, flap: a, slat: a, gear: this.moving ? 1 - Math.max(0, Math.sin(this.t * 0.45)) : 1, brake: a }, 0.4, this.moving ? Math.max(0, w) * 0.8 : 0, dt);

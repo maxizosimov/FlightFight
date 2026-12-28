@@ -1,13 +1,13 @@
 // Content and prices. Flight feel lives in TUNING at the top of flight.js.
 export const AREAS = [
-  { name: 'Green Valley', boss: 'Iron Baron', bossAt: 2800, bossHp: 700, hp: 1, pay: 1, T: [16, 420, -7, 0], cloud: [430, 0.46], prop: 'pine',
+  { name: 'Green Valley', twist: 'Calm air. A good place to learn.', sway: 0, air: 1, rise: 1, weather: 'pollen', land: 'village', ring: '#ffb52e', balloons: ['#e2382a', '#f4b81c', '#1c78c0', '#e9e6dc'], foe: '#59323a', boss: 'Iron Baron', bossAt: 2800, bossHp: 700, hp: 1, pay: 1, T: [16, 420, -7, 0], cloud: [430, 0.46], prop: 'pine',
     mix: { balloon: 6, drone: 3, crate: 2 }, pal: { low: '#4c7a35', high: '#6e6a5c', peak: '#e9eef2', alt: '#7b8f42', water: '#1d5a70', sky: '#2f6fc0', haze: '#b9d3e6', sun: '#fff0d6', el: 0.62 } },
-  { name: 'Dune Coast', boss: 'Sand Whale', bossAt: 5500, bossHp: 5000, hp: 3.2, pay: 1.6, T: [12, 260, -4, 26], cloud: [560, 0.36], prop: 'rock',
+  { name: 'Dune Coast', twist: 'Hot sand. Rising air is twice as common.', sway: 0, air: 1, rise: 2, weather: 'dust', land: 'pyramid', ring: '#1fc4b4', balloons: ['#0f8f8a', '#e8602c', '#f3e2b8', '#7b2d5b'], foe: '#6b5230', boss: 'Sand Whale', bossAt: 5500, bossHp: 5000, hp: 3.2, pay: 1.6, T: [12, 260, -4, 26], cloud: [560, 0.36], prop: 'cactus',
     mix: { balloon: 4, drone: 4, crate: 2, jet: 3, sam: 2 }, pal: { low: '#cf9a5c', high: '#a9683f', peak: '#d9a878', alt: '#dcb27a', water: '#1f7f8c', sky: '#3f78b5', haze: '#f0cfa4', sun: '#ffd9a0', el: 0.3 } },
-  { name: 'Frost Peaks', boss: 'Frost Giant', bossAt: 7000, bossHp: 15000, hp: 10, pay: 2.5, T: [22, 760, -9, 8], cloud: [400, 0.55], prop: 'pine',
+  { name: 'Frost Peaks', twist: 'Cold, dense air. Wings lift more, but rising air is rare.', sway: 0, air: 1.12, rise: 0.4, weather: 'snow', land: 'ice', ring: '#ff5a3c', balloons: ['#d3263a', '#1b4f9c', '#f2f5f7', '#e98a1b'], foe: '#2f4a63', boss: 'Frost Giant', bossAt: 7000, bossHp: 15000, hp: 10, pay: 2.5, T: [22, 760, -9, 8], cloud: [400, 0.55], prop: 'snowpine',
     mix: { balloon: 3, drone: 4, crate: 2, jet: 5, sam: 3 }, pal: { low: '#dfe8ee', high: '#6b7682', peak: '#ffffff', alt: '#b9c9d4', water: '#2c5f7c', sky: '#2a62ad', haze: '#cfe0ec', sun: '#fff6ea', el: 0.42 } },
-  { name: 'Storm Front', boss: 'Thunderhead', bossAt: 9000, bossHp: 34000, hp: 26, pay: 3.8, T: [18, 620, -6, 12], cloud: [360, 0.66], prop: 'pine',
-    mix: { balloon: 2, drone: 5, crate: 2, jet: 7, sam: 4 }, pal: { low: '#5d6f4a', high: '#6b656a', peak: '#8f939c', alt: '#5e5a45', water: '#23394a', sky: '#4d6288', haze: '#e6ab88', sun: '#ffc490', el: 0.27 } },
+  { name: 'Storm Front', twist: 'Gusts push you around. Charged rings refuel you.', sway: 5, air: 1, rise: 1, weather: 'rain', land: 'pylon', ring: '#58e6ff', balloons: ['#c9402b', '#3a3550', '#e0a12e', '#5c7d8a'], foe: '#26262e', boss: 'Thunderhead', bossAt: 9000, bossHp: 34000, hp: 26, pay: 3.8, T: [18, 620, -6, 12], cloud: [360, 0.66], prop: 'dead',
+    mix: { balloon: 2, drone: 5, crate: 2, jet: 7, sam: 4 }, pal: { low: '#5d6f4a', high: '#6b656a', peak: '#8f939c', alt: '#5e5a45', water: '#23394a', sky: '#435b80', haze: '#a9acba', sun: '#ffd9ae', el: 0.34 } },
 ];
 export const ENEMIES = {
   balloon: { hp: 6, gold: 5, r: 9 }, crate: { hp: 14, gold: 14, r: 9 }, drone: { hp: 10, gold: 8, r: 8 },
@@ -27,11 +27,11 @@ export const NODES = [
   n('fans', 'dist', 0, 2, 'Fan club', 6, 40, 1.95, '+30% gold from distance and landings.'),
   n('sweet', 'dist', 1, 0, 'Steady hands', 5, 120, 2, 'A wider perfect zone when you load the launch.', { band: 1 }),
   n('slick', 'dist', 1, 1, 'Flush rivets', 8, 120, 1.85, 'Less drag, so you keep speed.', { wings: 1 }),
-  n('tank', 'dist', 1, 2, 'Fuel tank', 8, 140, 1.8, '+1.8 seconds of fuel.', { fans: 1 }),
+  n('tank', 'dist', 1, 2, 'Fuel tank', 8, 140, 1.8, '+1.8 seconds of boost fuel.', { fans: 1 }),
   n('pads', 'dist', 2, 0, 'Charged boost pads', 5, 900, 2, 'Boost pads on the ramp hit 25% harder.', { sweet: 2 }),
-  n('thrust', 'dist', 2, 1, 'Tuned engine', 8, 780, 1.85, 'More thrust.', { slick: 2 }),
+  n('thrust', 'dist', 2, 1, 'Tuned engine', 8, 780, 1.85, 'More push while you hold Shift.', { slick: 2 }),
   n('thermal', 'dist', 2, 2, 'Thermal reader', 5, 960, 2, 'Thermals are more common and lift you more.', { tank: 2 }),
-  n('burner', 'dist', 3, 1, 'Afterburner', 5, 15000, 2.1, 'Shift burns hotter: more push from the same fuel.', { thrust: 3 }, 1),
+  n('burner', 'dist', 3, 1, 'Afterburner', 5, 15000, 2.1, 'Boost burns hotter: even more push from the same fuel.', { thrust: 3 }, 1),
 
   n('calibre', 'guns', 0, 0, 'Calibre', 10, 25, 1.75, '+30% damage.'),
   n('lock', 'guns', 0, 1, 'Radar lock', 6, 30, 1.9, 'Locks from further away and further off the nose.'),
@@ -79,3 +79,14 @@ export const DAILIES = {
   guns: [['Shoot down {n} targets', 'kills', 30], ['Pop {n} balloons', 'k_balloon', 20], ['Down {n} drones', 'k_drone', 12], ['Open {n} gold crates', 'k_crate', 5]],
   tricks: [['Do {n} tricks', 'tricks', 30], ['Fly through {n} rings', 'rings', 20], ['Collect {n} coins', 'coins', 60], ['Do {n} tricks near the ground', 'lowTricks', 6]],
 };
+
+// What each plane adds over the one before it. Later planes in a line keep the earlier features.
+export const PERKS = {
+  dist: ['Autopilot holds the best glide', 'Drop tanks: 4 more seconds of fuel', 'Ramp boost pads hit 50% harder', 'Supercruise: boost pushes 40% harder', 'Long-range wing: 15% flatter glide'],
+  guns: ['Wide auto-aim', 'Twin cannons: 35% faster fire', 'Homing missiles built in', 'Explosive rounds built in', 'Precision guns: 15% chance of triple damage'],
+  tricks: ['Auto-tricks through every ring', 'Cobra without Stunt school', 'One extra trick charge', 'Tricks damage everything nearby', 'Showstopper: 15% chance of triple trick pay'],
+};
+// Every map repaints the whole fleet. The stripes stay, so you still recognise your plane.
+export const LIVERY = [null, { base: '#c8a269', mark: '#8d6234', pattern: 'blotch' }, { base: '#eef3f6', mark: '#8fa9bb', pattern: 'splinter' }, { base: '#2b2d36', mark: '#4a4d5c', pattern: 'bolt' }];
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), mixHex = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+export function painted(P, area) { const L = LIVERY[area]; return L ? { ...P, base: mixHex(P.base, L.base, 0.8), mark: L.mark, pattern: L.pattern } : P; }

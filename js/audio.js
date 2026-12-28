@@ -24,6 +24,7 @@ const FX = {
   laser: () => tone(1100, 900, 0.06, 'sawtooth', 0.05), arc: () => tone(1500, 300, 0.1, 'sawtooth', 0.12), rocket: () => hiss(0.4, 1500, 0.25),
   hit: () => tone(300, 210, 0.04, 'triangle', 0.18), kill: () => { hiss(0.28, 1300, 0.55); tone(210, 60, 0.2, 'triangle', 0.4); }, boom: () => hiss(0.4, 700, 0.7),
   coin: () => { tone(990, 990, 0.05, 'square', 0.1); tone(1320, 1320, 0.1, 'square', 0.1, 0.05); }, launch: () => { tone(110, 520, 0.35, 'sawtooth', 0.25); hiss(0.4, 2000, 0.3); },
+  thunder: () => { hiss(1.8, 260, 0.9); tone(60, 28, 1.4, 'sine', 0.35); },
   perfect: () => chord(523, 659, 784, 1046), trick: () => chord(659, 880), ring: () => chord(784, 988, 1175, 1568), spin: () => tone(320, 900, 0.3, 'sine', 0.35), charge: () => tone(700, 1050, 0.1, 'triangle', 0.3),
   hurt: () => tone(210, 70, 0.25, 'sawtooth', 0.3), bounce: () => tone(150, 330, 0.16, 'sine', 0.6), buy: () => chord(523, 784), no: () => tone(170, 130, 0.12, 'square', 0.15),
   boss: () => { tone(98, 92, 0.7, 'sawtooth', 0.35); tone(147, 138, 0.7, 'sawtooth', 0.25, 0.1); }, engine: () => tone(60, 190, 0.6, 'sawtooth', 0.3), nitro: () => hiss(0.8, 1800, 0.6), win: () => chord(523, 659, 784, 1046, 1318),

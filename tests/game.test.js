@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Flight, stats, TUNING, loadGrade, rampHeight, OUTRUN } from '../js/flight.js';
-import { NODES, NODE, AREAS, PLANES, ROLES, DAILIES } from '../js/data.js';
-import { load, restart, fresh, buy, price, settle, missing, setResearch, buyPlane, planeNeeds, mastery, researched, refreshDaily } from '../js/progress.js';
+import { Flight, stats, TUNING, loadGrade, rampHeight, OUTRUN, figures } from '../js/flight.js';
+import { NODES, NODE, AREAS, PLANES, ROLES, DAILIES, PERKS, LIVERY, painted } from '../js/data.js';
+import { load, restart, fresh, adminSave, buy, price, settle, missing, setResearch, buyPlane, planeNeeds, mastery, researched, refreshDaily } from '../js/progress.js';
 import { flyOnce } from './bot.js';
 
 const airborne = (save = load(null), seed = 5) => { const f = new Flight(save, seed); let n = 0; while (f.phase !== 'air' && n++ < 3000) f.step({ load: f.power < f.S.sweet, y: 1 }); f.world = () => {}; return f; };
 const run = (f, secs, inp = {}) => { for (let i = 0; i < secs * 60 && !f.over; i++) f.step({ ...inp }); return f; };
 const cruise = (v, o = {}) => { const f = airborne(); f.pos.y = 600; f.vel.set(0, 0, -v); f.pitch = 0.05; f.head = f.bank = f.pitchV = f.rollV = 0; f.fuel = o.fuel ?? 0; f.airT = 5; return f; };
-const reach = lv => { const f = airborne({ ...load(null), lv }); f.bounces = 0; let n = 0; while (f.phase === 'air' && n++ < 60 * 400) f.step({}); return f.dist; };
+const reach = lv => { const f = airborne({ ...load(null), lv }); f.bounces = 0; let n = 0; while (f.phase === 'air' && n++ < 60 * 400) f.step({ boost: true }); return f.dist; };
 
 test('upgrade tree is well formed and fully reachable', () => {
   assert.equal(new Set(NODES.map(n => n.id)).size, NODES.length); assert.equal(new Set(NODES.map(n => n.branch + n.col + n.row)).size, NODES.length);
@@ -32,7 +32,8 @@ test('pulling too slow stalls, letting go recovers', () => {
   const f = cruise(40); let stalled = false; for (let i = 0; i < 600; i++) { f.step({ y: 1 }); stalled ||= f.stalled; } assert.ok(stalled, 'stalls'); run(f, 7); assert.equal(f.stalled, false); assert.ok(f.speed > 34, 'speed back: ' + f.speed);
 });
 test('gliding never gains energy, even in hard turns', () => { for (const x of [0, 1]) { const f = cruise(90), E = () => f.pos.y * 9.8 + f.vel.lengthSq() / 2; let last = E(); for (let i = 0; i < 600; i++) { f.step({ x }); assert.ok(E() <= last + 0.6, 'at ' + i); last = E(); } } });
-test('afterburner accelerates and burns more fuel', () => { const a = cruise(70, { fuel: 4 }), b = cruise(70, { fuel: 4 }); run(a, 1.2); run(b, 1.2, { boost: true }); assert.ok(b.speed > a.speed + 2); assert.ok(b.fuel < a.fuel - 1); });
+test('fuel only burns while boost is held', () => { for (const inp of [{}, { fire: true }, { load: true, fire: true, y: 1 }]) { const f = cruise(70, { fuel: 4 }); run(f, 2, inp); assert.equal(f.fuel, 4); } });
+test('boost accelerates and burns fuel', () => { const a = cruise(70, { fuel: 4 }), b = cruise(70, { fuel: 4 }); run(a, 1.2); run(b, 1.2, { boost: true }); assert.ok(b.speed > a.speed + 2); assert.ok(b.fuel < a.fuel - 1); });
 test('distance upgrades never shorten a hands-off flight much', () => { const base = { band: 2, wings: 2, slick: 2, tank: 2, thrust: 1 }, r0 = reach(base); for (const id of ['band', 'wings', 'slick', 'tank', 'thrust']) { const r = reach({ ...base, [id]: base[id] + 3 }); assert.ok(r > r0 * 0.97, `${id}: ${r0 | 0} to ${r | 0}`); } });
 test('hits cost speed but never the flight', () => { const f = cruise(80); for (let i = 0; i < 20; i++) { f.inv = 0; f.hurt(); } assert.ok(f.speed && f.vel.length() < 80); assert.equal(f.phase, 'air'); });
 test('each plane line automates its own job', () => {
@@ -60,6 +61,13 @@ test('planes: research, then buy, with line and rank gates', () => {
   s.planes.push('guns2'); assert.ok(planeNeeds(s, 'guns3').some(t => t.includes('rank 2'))); s.planes.push('dist1', 'dist2'); assert.equal(planeNeeds(s, 'guns3').length, 0); s.xp.guns1 = 1e6; assert.equal(mastery(s, 'guns1'), 5);
 });
 test('each plane beats the one before it at its job', () => { for (const p of PLANES.filter(p => p.prev)) { const a = stats({}, p.prev), b = stats({}, p.id), k = { guns: 'dmg', dist: 'fuel', tricks: 'stunt' }[p.line]; assert.ok(b[k] > a[k], p.id); } });
+test('every new plane is an obvious step up at its own job', () => {
+  for (const lv of [{}, { wings: 3, slick: 3, tank: 3, thrust: 2, calibre: 3, stunt: 3 }]) for (const [line, k, min] of [['dist', 'range', 1.1], ['guns', 'damage', 1.15], ['guns', 'aim', 1.05], ['tricks', 'trick', 1.13], ['tricks', 'ring', 1.05]]) for (let i = 1; i <= 5; i++) { const s = { ...load(null), lv }, a = figures(s, i > 1 ? line + (i - 1) : 'tub')[k], b = figures(s, line + i)[k]; assert.ok(b >= a * min, `${line}${i} ${k}: ${a.toFixed(1)} to ${b.toFixed(1)}`); }
+  for (const r of Object.values(PERKS)) assert.equal(new Set(r).size, 5);
+});
+test('maps differ in air, weather, landmarks, props, enemies and paint', () => { for (const k of ['twist', 'weather', 'land', 'prop', 'ring', 'foe']) assert.equal(new Set(AREAS.map(a => a[k])).size, 4, k); assert.equal(new Set(LIVERY.map((_, i) => painted(PLANES[3], i).base)).size, 4); });
+test('admin save opens everything', () => { const s = adminSave(null, load(null)); assert.equal(s.open, 4); assert.equal(s.planes.length, PLANES.length); assert.ok(NODES.every(n => canAll(s, n.id))); assert.equal(load(null).admin, false); });
+const canAll = (s, id) => !missing(s, id).length && buy(s, id);
 test('version 1 saves and damaged saves load', () => {
   let s = load({ v: 1, money: 100, lv: { band: 2, scatter: 1, spin: 2 }, weapon: 'scatter', contracts: [{}], bossHp: { 0: 9e9 }, open: 2, area: 1, planes: ['tub', 'guns1'], plane: 'guns1' }); assert.equal(s.lv.band, 2); assert.equal(s.money, 280); assert.equal(s.plane, 'guns1'); assert.equal(s.open, 2); assert.equal(s.bossHp[0], AREAS[0].bossHp); assert.equal(s.daily.items.length, 3);
   s = load({ v: 1, money: NaN, lv: { band: 99 }, area: 9, open: 7, plane: 'x', planes: ['nope'] }); assert.equal(s.money, 0); assert.equal(s.lv.band, NODE.band.max); assert.ok(s.area < AREAS.length); assert.equal(s.plane, 'tub');

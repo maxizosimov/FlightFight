@@ -16,7 +16,7 @@
   <div id="purse"><b id="earned">0</b><span id="combo"></span></div>
   <div id="track"><i id="trackFill"></i><span id="trackText"></span></div>
   <button id="pause" class="small">Pause</button>
-  <div id="dials"><p><b id="speed">0</b> km/h</p><p><b id="alt">0</b> m up</p><div id="fuelBox"><span id="fuelText">Fuel</span><i><b id="fuel"></b></i></div><p id="auto"></p></div>
+  <div id="dials"><p><b id="speed">0</b> km/h</p><p><b id="alt">0</b> m up</p><div id="fuelBox"><span id="fuelText">Fuel <kbd>Shift</kbd></span><i><b id="fuel"></b></i></div><p id="auto"></p></div>
   <div id="load"><i id="zone"></i><b id="needle"></b></div>
   <p id="stall">Stall. Let go to recover</p>
   <div id="lock"></div><div id="ringMark"></div><div id="pops"></div>
@@ -27,8 +27,9 @@
 </section>
 
 <main id="shop">
-  <header><h1>Flight Fight</h1><strong id="money">0</strong></header>
+  <header><h1>Flight Fight</h1><button id="adminBtn" class="small" hidden>Admin mode</button><strong id="money">0</strong></header>
   <div id="areas" role="group" aria-label="Area"></div>
+  <p id="twist"></p>
   <nav id="tabs" role="tablist"></nav>
   <div id="tree" class="scroll"><div id="grid"></div></div>
   <div id="detail" aria-live="polite"></div>

@@ -9,11 +9,17 @@ const seeded = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
 // ---------- painted skins: colour, bump and roughness/metalness from the same strokes ----------
 function skin(P, kind, W, H) {
-  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, cc = mk(), cb = mk(), cr = mk(), g = cc.getContext('2d'), b = cb.getContext('2d'), r = cr.getContext('2d'), R = seeded(kind.length * 977 + P.rank * 131 + P.name.length * 17 + 5);
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, cc = mk(), cb = mk(), cr = mk(), g = cc.getContext('2d'), b = cb.getContext('2d'), r = cr.getContext('2d'), R = seeded(kind.length * 977 + P.rank * 131 + P.name.length * 17 + 5), rnd = R;
   const rm = (rough, metal) => `rgb(0,${Math.round(rough * 255)},${Math.round(metal * 255)})`, body = kind === 'body';
   g.fillStyle = P.base; g.fillRect(0, 0, W, H); b.fillStyle = '#808080'; b.fillRect(0, 0, W, H); r.fillStyle = rm(0.46, 0.12); r.fillRect(0, 0, W, H);
   // faded paint
   for (let i = 0; i < 260; i++) { const x = R() * W, y = R() * H, s = 20 + R() * 120; g.globalAlpha = 0.035; g.fillStyle = R() > 0.5 ? '#fff' : '#000'; g.beginPath(); g.ellipse(x, y, s, s * 0.35, 0, 0, 7); g.fill(); } g.globalAlpha = 1;
+  // map camouflage under the stripes
+  if (P.pattern) { g.fillStyle = P.mark; for (let i = 0; i < (P.pattern === 'bolt' ? 16 : 34); i++) { const x = rnd() * W, y = rnd() * H, q = (0.5 + rnd()) * W * 0.1; g.beginPath();
+    if (P.pattern === 'blotch') for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283, d = q * (0.6 + 0.35 * sin(a * 2 + i) + 0.2 * sin(a * 3 + i * 2)); g.lineTo(x + cos(a) * d, y + sin(a) * d * 1.5); }
+    else if (P.pattern === 'splinter') for (const [u, v] of [[-1, -0.4], [0.5, -1.6], [1.1, 0.3], [0, 0.5], [-0.6, 1.7]]) g.lineTo(x + u * q * (0.6 + rnd()), y + v * q);
+    else for (const [u, v] of [[0, -3], [0.55, -0.4], [0.2, -0.35], [0.7, 3], [-0.35, 0.3], [0.05, 0.2]]) g.lineTo(x + u * q, y + v * q);
+    g.closePath(); g.fill(); } }
   // livery: bold stripes, sized to read from a chase camera
   const poly = (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H)); g.fill(); };
   if (body) {   // u: 0 = belly, .5 = spine; v (y): 0 = nose, 1 = tail
@@ -89,7 +95,7 @@ export const plumeMaterial = () => new THREE.ShaderMaterial({ transparent: true,
 const cache = new Map();
 export const discard = g => g?.traverse(o => o.geometry?.dispose());
 export function buildAircraft(P) {
-  const key = P.name; if (!cache.has(key)) { for (const [k, m] of cache) if (cache.size > 2) { for (const x of [m.body, m.wing]) for (const t of [x.map, x.bumpMap, x.roughnessMap]) t.dispose(); cache.delete(k); } cache.set(key, { body: skin(P, 'body', 1024, 2048), wing: skin(P, 'wing', 1024, 1024) }); }
+  const key = P.name + (P.pattern || ''); if (!cache.has(key)) { for (const [k, m] of cache) if (cache.size > 2) { for (const x of [m.body, m.wing]) for (const t of [x.map, x.bumpMap, x.roughnessMap]) t.dispose(); cache.delete(k); } cache.set(key, { body: skin(P, 'body', 1024, 2048), wing: skin(P, 'wing', 1024, 1024) }); }
   const { body, wing } = cache.get(key), root = new THREE.Group(), add = (geo, mat, parent = root) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
   const steel = std('#8b9094', 0.35, 0.9), black = std('#111417', 0.8), rubber = std('#17181a', 0.92), dark = std('#050607', 1, 0, { side: THREE.DoubleSide }), glass = new THREE.MeshPhysicalMaterial({ color: P.frame === 'fighter' ? '#6b5a35' : '#4d6168', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.42, envMapIntensity: 2.2, clearcoat: 1 }), trim = std(P.trim, 0.45, 0.15), stripe = std(P.stripe, 0.45, 0.1), nozzleM = new THREE.MeshStandardMaterial({ map: heatTint(), roughness: 0.38, metalness: 0.9, side: THREE.DoubleSide });
   const parts = { ail: [], flap: [], slat: [], elev: [], rud: [], brake: [], gear: [], nozzle: [], plume: [], prop: null }, mark = {}, r = P.rank, jet = P.frame !== 'turboprop';
