@@ -21,12 +21,13 @@ Then open http://localhost:8080. There is nothing to install or build.
 
 - The core skill is the launch. The best angle and the perfect moment move as speed, wings, weight and engine change.
 - Nothing ends a flight early. Hits cost speed and bad landings pay less.
-- Three trees (Distance, Shooting, Tricks) plus combo upgrades that need two of them. Every level in a tree also pays 1.5% more for that style.
+- Planes come in three lines: Fighters, Heavies and Stunt planes. Flights earn research, research unlocks the next plane, gold buys it. Rank 3 and up needs two planes from the rank below, and flying a plane builds its mastery.
+- Three upgrade trees (Distance, Shooting, Tricks) plus combo upgrades that need two of them. Every level in a tree also pays 1.5% more for that style.
 - Each boss can be shot down, out-tricked, or outrun. Damage carries over between flights.
 
 ## Code
 
-- `js/data.js`: areas, enemies, weapons, upgrades and contracts. Tune the game here.
+- `js/data.js`: areas, enemies, weapons, upgrades and contracts, planes. Tune the game here.
 - `js/sim.js`: the simulation, with no browser code.
 - `js/progress.js`: saves, shop rules and payouts.
 - `js/render.js`, `js/main.js`, `js/audio.js`: drawing, input and screens, sound.

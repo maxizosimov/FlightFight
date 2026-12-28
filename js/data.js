@@ -95,6 +95,23 @@ export const NODES = [
 ];
 export const NODE = Object.fromEntries(NODES.map(x => [x.id, x]));
 
+// The plane tree. Fly to earn research, research a plane, then buy it with gold.
+// Rank 3 and up also needs two planes of the rank below, from any line.
+export const LINES = {
+  guns: { name: 'Fighters', trait: 'more damage, faster guns and better bounties' },
+  dist: { name: 'Heavies', trait: 'more fuel and lift, better distance pay, and bombs that drop by themselves' },
+  tricks: { name: 'Stunt planes', trait: 'better paid tricks, faster charges and higher hops' },
+};
+const RP = [0, 40, 160, 500, 1400, 3600], GOLD = [0, 150, 1500, 12000, 80000, 400000];
+const line = (line, names) => names.map(([name, a, b], i) => ({ id: line + (i + 1), line, rank: i + 1, name, a, b, rp: RP[i + 1], cost: GOLD[i + 1], prev: i ? line + i : 'tub' }));
+export const PLANES = [
+  { id: 'tub', line: null, rank: 0, name: 'The Bathtub', a: '#ffffff', b: '#f2543d', rp: 0, cost: 0, prev: null },
+  ...line('guns', [['Hornet', '#ffc93c', '#2b2f36'], ['Street Shark', '#6f8fa3', '#f2543d'], ['Red Fang', '#d23f2a', '#fffaf0'], ['Night Wasp', '#2d3550', '#ffc93c'], ['Thunder Fork', '#4b2a6b', '#5fe3ff']]),
+  ...line('dist', [['Milk Float', '#fffaf0', '#35a0c9'], ['Big Bertha', '#7b8c3f', '#ffc93c'], ['Cargo Cow', '#f4ede0', '#3a3230'], ['Night Freighter', '#31475e', '#ff9a3d'], ['Flying Island', '#0d6f7c', '#8fd06a']]),
+  ...line('tricks', [['Paper Kite', '#f7b2c4', '#7a3fa0'], ['Pogo', '#5cc3b0', '#ffc93c'], ['Candy Loop', '#f06292', '#fffaf0'], ['Silver Swallow', '#d5e0e6', '#d23f2a'], ['Comet Circus', '#7a3fa0', '#ffc93c']]),
+];
+export const PLANE = Object.fromEntries(PLANES.map(p => [p.id, p]));
+
 export const CONTRACTS = [
   { id: 'balloon', text: 'Pop {n} balloons in one flight', key: 'k_balloon', n: [4, 7, 10] },
   { id: 'drone', text: 'Down {n} drones in one flight', key: 'k_drone', n: [2, 5, 9] },

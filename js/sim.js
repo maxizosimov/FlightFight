@@ -1,6 +1,7 @@
 // The flight simulation. Metres and seconds, y up. No DOM, so tests and the balance bot can run it.
 // The player sets the launch, then the craft flies itself while the player aims the gun and spends trick charges.
-import { AREAS, ENEMIES, WEAPONS, NODES } from './data.js';
+import { AREAS, ENEMIES, WEAPONS, NODES, PLANE } from './data.js';
+import { mastery } from './progress.js';
 const { sin, cos, max, min, abs, hypot, atan2, PI, exp, floor, sqrt } = Math;
 export const clamp = (v, a, b) => max(a, min(b, v));
 export const wrap = a => atan2(sin(a), cos(a));
@@ -9,26 +10,28 @@ export const OUTRUN = 1.5;   // pass this multiple of the boss distance to win b
 export const TRICKS = [['Loop', 1], ['Barrel roll', 1.15], ['Front flip', 1.3], ['Corkscrew', 1.5]];
 
 export const treeLevels = lv => NODES.reduce((o, d) => (o[d.branch] = (o[d.branch] || 0) + (lv[d.id] || 0), o), {});
-export function stats(lv, weapon = 'pea') {
+export function stats(lv, weapon = 'pea', plane = 'tub', skill = 0) {
+  const P = PLANE[plane], k = P.rank * (1 + 0.08 * skill), F = P.line === 'guns' ? k : 0, H = P.line === 'dist' ? k : 0, A = P.line === 'tricks' ? k : 0;   // plane bonuses
   const l = k => lv[k] || 0, w = WEAPONS[weapon], T = treeLevels(lv), master = k => (1 + 0.015 * T[k]) * (1 + 0.2 * l('ace'));
   const mass = 1 + 0.22 * l('engine') + 0.012 * l('thrust') + 0.025 * l('tank') + 0.05 * l('armor') + 0.05 * l('jet') + 0.02 * l('wings') - 0.08 * l('feather');
-  const push = 25 + 2.4 * l('band') + 7 * l('rato');
+  const push = 25 + 2.4 * l('band') + 7 * l('rato') + 1.6 * P.rank;
+  const built = P.rank > 1 ? 3 + 1.6 * P.rank : 0, motor = l('engine') || built;   // planes from rank 2 bring their own engine
   return {
-    mass, v0: push / sqrt(mass), height: 7 + 6 * l('tower'),
+    plane, bombs: H, mass, v0: push / sqrt(mass), height: 7 + 6 * l('tower'),
     // the heavier the craft, the later the perfect moment
     sweet: clamp(0.58 + 0.36 * (mass - 1), 0.5, 0.86), sweetW: 0.05 + 0.013 * l('sweet'), snap: 1.1 + 0.05 * l('sweet'),
     scope: 0.25 + 0.14 * l('scope'),
-    wing: (0.0065 + 0.0034 * l('wings')) / mass,
-    drag: 0.0052 * 0.91 ** l('slick') * 0.9 ** l('fusion') / mass,
+    wing: (0.0065 + 0.0034 * l('wings')) * (1 + 0.08 * H) / mass,
+    drag: 0.0052 * 0.91 ** l('slick') * 0.9 ** l('fusion') * 0.96 ** H / mass,
     glide: 0.19 - 0.007 * l('wings'), bounces: 1 + l('belly'), roll: 11 / (1 + 0.4 * l('belly')),
     tough: 0.13 * 0.74 ** l('armor'), shield: l('shield') ? 13 - 3 * l('shield') : 0,
-    thrust: l('engine') ? (11 + 1.2 * l('thrust') + 2.5 * l('jet') + 2.5 * l('fusion')) / mass : 0,
-    fuel: l('engine') ? 3 + 1.1 * l('tank') + 4 * l('fusion') : 0, scrap: 0.15 * l('scrap'), nitro: l('nitro'),
-    weapon, gun: w, dmg: w.dmg * (1 + 0.35 * l('calibre')) * (1 + 0.25 * max(0, l(weapon) - 1)), strafe: 0.006 * l('strafe'),
-    base: 4 * (1 + 0.35 * l('calibre')), rate: w.rate * (1 + 0.16 * l('rate')), crit: 0.08 * l('crit'), rockets: l('rockets'), wingman: l('wingman'),
-    fans: (1 + 0.3 * l('fans')) * master('dist'), bounty: (1 + 0.25 * l('bounty')) * master('guns'), stunt: (1 + 0.25 * l('stunt')) * master('tricks'),
+    thrust: motor ? (built + 11 * l('engine') + 1.2 * l('thrust') + 2.5 * l('jet') + 2.5 * l('fusion')) / mass : 0,
+    fuel: motor ? 3 + 1.1 * H + 1.1 * l('tank') + 4 * l('fusion') : 0, scrap: 0.15 * l('scrap'), nitro: l('nitro'),
+    weapon, gun: w, dmg: w.dmg * (1 + 0.35 * l('calibre')) * (1 + 0.25 * max(0, l(weapon) - 1)) * (1 + 0.24 * F), strafe: 0.006 * l('strafe'),
+    base: 4 * (1 + 0.35 * l('calibre')) * (1 + 0.24 * F), rate: w.rate * (1 + 0.16 * l('rate')) * (1 + 0.05 * F), crit: 0.08 * l('crit'), rockets: l('rockets'), wingman: l('wingman'),
+    fans: (1 + 0.3 * l('fans')) * (1 + 0.16 * H) * master('dist'), bounty: (1 + 0.25 * l('bounty')) * (1 + 0.1 * F) * master('guns'), stunt: (1 + 0.25 * l('stunt')) * (1 + 0.18 * A) * master('tricks'),
     coin: (1 + 0.3 * l('coins')) * (1 + 0.2 * l('ace')), magnet: 4 + 3.5 * l('magnet'),
-    tricks: 1 + floor(l('stunt') / 2), rhythm: 7 / (1 + 0.22 * l('rhythm')), pocket: 2 + l('pocket'), hop: 6 + 2.2 * l('hop'), trickTime: 0.85 - 0.09 * l('quick'),
+    tricks: 1 + floor(l('stunt') / 2), rhythm: 7 / (1 + 0.22 * l('rhythm') + 0.12 * A), pocket: 2 + l('pocket'), hop: 6 + 2.2 * l('hop') + 0.8 * A, trickTime: 0.85 - 0.09 * l('quick'),
     saw: l('saw'), encore: 0.12 * l('encore'), spray: l('spray'), swing: 2.2 * l('swing'), hypeAt: 4 - l('hype'), taunt: 0.02 + 0.004 * l('stunt') + 0.006 * l('saw') + 0.01 * l('encore'),
     comboTime: 4 + 0.6 * l('combo'), comboCap: 2 + 0.4 * l('combo'), crates: l('crates'), sponsor: 1 + 0.1 * l('sponsor'), fever: l('fever'),
     bull: (1 + 0.5 * l('bull')) * (1 + 0.2 * l('ace')), ringR: 7 + 1.2 * l('bull'),
@@ -66,12 +69,12 @@ export const MIN_A = 0.05, MAX_A = 1.3;
 
 export class Flight {
   constructor(save, seed = Math.random() * 2 ** 32) {
-    this.S = stats(save.lv, save.weapon); const S = this.S;
+    this.S = stats(save.lv, save.weapon, save.plane, mastery(save, save.plane)); const S = this.S;
     this.ai = save.area; this.area = AREAS[save.area]; this.rnd = rng(seed);
     this.p = { x: 0, y: S.height, vx: 0, vy: 0, a: 0.6, fuel: S.fuel, nitro: S.nitro, boost: 0, inv: 0, shield: S.shield > 0, shieldT: 0, bounces: S.bounces };
     this.phase = 'aim'; this.angle = 0.6; this.power = 0; this.charging = false; this.grade = null; this.aim = 0.3;
     this.t = 0; this.enemies = []; this.shots = []; this.foe = []; this.picks = []; this.events = [];
-    this.nextSpawn = 45; this.nextCoins = 30; this.gunT = 0; this.rocketT = 1; this.wingT = 0;
+    this.nextSpawn = 45; this.nextCoins = 30; this.gunT = 0; this.rocketT = 1; this.wingT = 0; this.bombT = 1.5; this.bombs = [];
     this.combo = 0; this.comboT = 0; this.charges = S.pocket - 1; this.beatT = 0; this.scrapped = 0; this.hype = 0; this.trickT = 0; this.trickN = 0; this.trickKind = 0;
     this.gold = { kills: 0, coins: 0, tricks: 0, ring: 0 };
     this.count = { dist: 0, maxAlt: 0, coins: 0, tricks: 0, ring: 0, topCombo: 0, smooth: 0, air: 0, kills: 0 };
@@ -100,7 +103,7 @@ export class Flight {
     if (inp.trick) this.trick();
     this.world(dt);
     if (this.live) this.weapons(inp, dt);
-    this.bullets(dt);
+    this.bullets(dt); this.bombing(dt);
     if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.combo = 0;
     this.count.dist = max(this.count.dist, this.p.x);
   }
@@ -338,6 +341,18 @@ export class Flight {
     }
     this.shots = this.shots.filter(b => b.t > 0);
   }
+  // Heavies drop bombs on their own. Every bomb pays a little, and flattens ground targets.
+  bombing(dt) {
+    const p = this.p, S = this.S;
+    if (S.bombs && this.live && p.y - this.ground(p.x) > 8 && (this.bombT -= dt) <= 0) { this.bombT = 2.4 / (1 + 0.15 * S.bombs); this.bombs.push({ x: p.x, y: p.y - 1.5, vx: p.vx, vy: p.vy }); }
+    for (const b of this.bombs) {
+      b.vy -= G * 1.6 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.y > this.ground(b.x)) continue;
+      b.hit = true; const r = 8 + S.bombs; this.gold.kills += max(1, Math.round(1.6 * S.bombs * this.area.pay * S.bounty)); this.emit('boom', { x: b.x, y: b.y, r });
+      for (const e of this.enemies) if (!e.boss && hypot(e.x - b.x, e.y - b.y) < r + e.r) this.damage(e, S.base * 6);
+    }
+    this.bombs = this.bombs.filter(b => !b.hit);
+  }
   get earned() { return Object.values(this.gold).reduce((a, b) => a + b, 0); }
   result() {
     const S = this.S, c = this.count, A = this.area.pay, r = Math.round, land = { Smooth: 3, Bumpy: 1.5 }[this.landing] || 0.5;
@@ -346,7 +361,7 @@ export class Flight {
       ['Shot down, ' + c.kills, this.gold.kills], ['Tricks, ' + c.tricks, this.gold.tricks], ['Target ring', this.gold.ring], ['Coins, ' + c.coins, this.gold.coins],
       [(this.landing || 'Early') + ' landing', this.landing ? r((3 + c.dist * 0.01) * land * A * S.fans) : 0],
     ];
-    lines.push(['Appearance fee', r(8 * A)]);
+    lines.push(['Appearance fee', r(14 * A)]);
     if (S.sponsor > 1) lines.push(['Sponsors', r(lines.reduce((a, l) => a + l[1], 0) * (S.sponsor - 1))]);
     return { area: this.ai, lines: lines.filter(l => l[1] > 0), count: c, bossDown: this.bossDown, bossHp: this.boss ? this.bossHp : null };
   }

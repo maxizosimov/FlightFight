@@ -1,7 +1,7 @@
 // An average player (imprecise aim and timing) plus a cheapest-first shopper. Used for tests and for tuning the economy.
 import { Flight, rng, predict, wrap } from '../js/sim.js';
-import { NODES, AREAS } from '../js/data.js';
-import { load, settle, buy, missing, price, level } from '../js/progress.js';
+import { NODES, AREAS, PLANES, PLANE } from '../js/data.js';
+import { load, settle, buy, planeNeeds, setResearch, buyPlane, owns, researched, missing, price, level } from '../js/progress.js';
 
 export function bestAngle(S) {
   let best = 0, at = 0;
@@ -25,6 +25,11 @@ export function campaign(seed = 1, opt = {}, maxRuns = 400, log) {
     const f = flyOnce(s, R() * 2 ** 32, opt), open = s.open, a = s.area, r = settle(s, f.result(), R); time += f.t;
     if (log) log(s, f, r, a);
     if (s.open > open || s.won) beat.push({ area: AREAS[a].name, run: s.runs, min: +(time / 60).toFixed(1) });
+    // research own line first, otherwise whatever is cheapest, and fly the highest rank
+    const open_ = PLANES.filter(p => !owns(s, p.id) && !planeNeeds(s, p.id).length), mine = p => (opt.style && p.line === opt.style ? 0 : 10);
+    for (const p of open_) if (researched(s, p.id)) buyPlane(s, p.id);
+    if (!s.research) { const t = open_.filter(p => !researched(s, p.id)).sort((a, b) => mine(a) + a.rank - mine(b) - b.rank)[0]; if (t) setResearch(s, t.id); }
+    s.plane = s.planes.slice().sort((a, b) => (PLANE[b].rank + (PLANE[b].line === opt.style ? 1.5 : 0)) - (PLANE[a].rank + (PLANE[a].line === opt.style ? 1.5 : 0)))[0];
     for (;;) {
       // a focused player saves up: off-style upgrades only when they are cheap
       const pay = d => price(s, d.id) * (!opt.style || d.branch === opt.style || d.branch === 'mix' ? 1 : 4);
@@ -39,6 +44,6 @@ if (process.argv[1]?.endsWith('bot.js')) {
   const all = NODES.reduce((a, d) => a + d.max, 0);
   for (const [name, o] of [['balanced', {}], ['distance', { style: 'dist', fire: false }], ['shooting', { style: 'guns' , tricks: false }], ['tricks', { style: 'tricks', fire: false }]]) {
     const r = campaign(1, o, 250, name === 'balanced' && process.argv[2] ? (s, f, r, a) => { if (s.runs < 10 || s.runs % 5 === 0) console.log(s.runs, 'A' + (a + 1), Math.round(f.count.dist) + 'm', Math.round(f.t) + 's alt', Math.round(f.count.maxAlt), '$' + r.total, JSON.stringify(f.gold), f.landing, f.boss ? 'boss ' + Math.round(f.bossHp) : '', 'best angle', Math.round(bestAngle(f.S).angle * 57), 'mass', f.S.mass.toFixed(2)); } : null);
-    console.log(name, r.beat.map(b => `${b.area} @${b.run} (${b.min} min)`).join(', '), '| levels', Object.values(r.save.lv).reduce((a, b) => a + b, 0), '/', all, 'best', r.save.best.join());
+    console.log(name, r.beat.map(b => `${b.area} @${b.run} (${b.min} min)`).join(', '), '| levels', Object.values(r.save.lv).reduce((a, b) => a + b, 0), '/', all, 'planes', r.save.planes.length - 1, r.save.plane);
   }
 }

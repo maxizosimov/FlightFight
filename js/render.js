@@ -1,9 +1,68 @@
 // Everything drawn on the canvas. World units are metres, y up.
-import { AREAS } from './data.js';
+import { AREAS, PLANE } from './data.js';
 import { predict, OUTRUN } from './sim.js';
 const { PI, sin, cos, max, min, abs, floor } = Math, TAU = PI * 2, INK = '#17323a';
 const hash = n => { const s = sin(n * 127.1) * 43758.5453; return s - floor(s); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Paints a craft facing right, about 5 units long, y down. Also used for the shop pictures.
+export function paint(g, id, lv, t = 0, on = false, still = false) {
+  const l = k => lv[k] || 0, P = PLANE[id];
+    const wing = 1.5 + l('wings') * 0.13, engine = l('engine'), jet = l('jet');
+    const shape = (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
+  let wy = -0.2 + wing * 0.62;
+  if (P.line) wy = airframe(g, P, wing, t, on, still, shape); else {
+    // tail boom and fin
+    shape('#8c4a2f', [[-1.4, -0.25], [-3, -0.5], [-3, -0.2], [-1.4, 0.35]]); shape(l('slick') > 3 ? '#0d6f7c' : '#e8a13a', [[-2.5, -0.4], [-3.4, -1.65], [-2.9, -1.7], [-2, -0.4]]);
+    // far wing
+    shape('#c73d29', [[-0.4, -0.45], [0.6, -0.45], [0.2, -0.45 - wing * 0.55], [-0.5, -0.45 - wing * 0.55]]);
+    // pilot: scarf, head, helmet, goggles
+    g.strokeStyle = '#ffc93c'; g.lineWidth = 0.26; g.beginPath(); g.moveTo(-0.2, -1); g.quadraticCurveTo(-1, -1.25 + sin(t * 14) * 0.15, -1.7, -0.95 + sin(t * 11) * 0.25); g.stroke();
+    g.fillStyle = '#f3b98c'; g.beginPath(); g.arc(0.05, -1.35, 0.58, 0, TAU); g.fill(); g.fillStyle = '#7b3f24'; g.beginPath(); g.arc(0.02, -1.42, 0.62, PI * 0.93, PI * 1.93); g.lineTo(-0.35, -0.95); g.fill(); g.fillStyle = INK; g.fillRect(0.02, -1.56, 0.66, 0.34); g.fillStyle = '#8ff0ff'; g.fillRect(0.2, -1.5, 0.4, 0.22);
+    // bathtub hull
+    const tub = g.createLinearGradient(0, -0.8, 0, 0.9); tub.addColorStop(0, '#ffffff'); tub.addColorStop(1, l('armor') ? '#8da3ad' : '#b9d6dc'); g.fillStyle = tub;
+    g.beginPath(); g.moveTo(-2, -0.75); g.lineTo(2, -0.75); g.quadraticCurveTo(2.05, 0.85, 0.7, 0.85); g.lineTo(-1, 0.85); g.quadraticCurveTo(-1.9, 0.8, -2, -0.75); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-2.2, -0.95, 4.4, 0.34, 0.17); g.fill(); g.fillStyle = '#0d6f7c'; g.fillRect(-1.75, 0.02, 3.35, 0.24);
+    if (l('armor')) { g.fillStyle = '#5b717c'; for (let i = 0; i < l('armor'); i++) g.fillRect(-1.4 + i * 0.55, 0.36, 0.42, 0.34); }
+    if (l('belly')) { g.fillStyle = '#f2543d'; g.beginPath(); g.ellipse(-0.15, 0.95, 1.1, 0.13 + l('belly') * 0.045, 0, 0, TAU); g.fill(); } else { g.fillStyle = '#e8a13a'; for (const x of [-1, 0.75]) { g.beginPath(); g.arc(x, 0.98, 0.24, 0, TAU); g.fill(); } }
+    // engine
+    if (jet) { g.fillStyle = '#3f5560'; g.beginPath(); g.roundRect(-2.7, -0.55, 2, 0.8, 0.3); g.fill(); g.fillStyle = '#ff9a3d'; g.fillRect(-2.8, -0.42, 0.24, 0.55); }
+    if (engine) { g.fillStyle = '#e8a13a'; g.beginPath(); g.roundRect(1.8, -0.6, 0.75, 0.85, 0.2); g.fill(); const u = on ? sin(t * 60) : still ? 1 : 0.8; g.fillStyle = '#5c3a28'; g.beginPath(); g.ellipse(2.7, -0.18, 0.13, 1.25 * abs(u) + 0.12, 0, 0, TAU); g.fill(); g.fillStyle = '#f2543d'; g.beginPath(); g.arc(2.7, -0.18, 0.22, 0, TAU); g.fill(); }
+    if (l('rato')) for (let i = 0; i < 2; i++) { g.fillStyle = i ? '#f2543d' : '#fff'; g.beginPath(); g.roundRect(-1.9, 0.5 + i * 0.36, 1.5, 0.3, 0.12); g.fill(); }
+    // near wing
+    g.fillStyle = '#f2543d'; g.beginPath(); g.moveTo(-0.75, -0.2); g.lineTo(0.85, -0.2); g.quadraticCurveTo(0.95, 0.1, 0.35, -0.2 + wing * 0.62); g.lineTo(-0.55, -0.2 + wing * 0.62); g.closePath(); g.fill(); g.fillStyle = '#ffc93c'; g.beginPath(); g.moveTo(-0.62, wing * 0.3); g.lineTo(0.55, wing * 0.3); g.lineTo(0.45, wing * 0.42); g.lineTo(-0.59, wing * 0.42); g.fill();
+  }
+  if (P.line && l('armor')) { g.fillStyle = '#00000038'; for (let i = 0; i < l('armor'); i++) g.fillRect(-1.3 + i * 0.5, 0.12, 0.36, 0.3); }
+    if (l('saw')) { g.strokeStyle = '#e4eef0'; g.lineWidth = 0.16; g.setLineDash([0.18, 0.12]); g.beginPath(); g.arc(-0.1, wy, 0.55, 0, TAU); g.stroke(); g.setLineDash([]); }
+    if (l('rockets')) { g.fillStyle = '#fffaf0'; g.fillRect(-0.5, 0.5, 1.2, 0.24); g.fillStyle = '#f2543d'; g.fillRect(0.7, 0.5, 0.26, 0.24); }
+}
+// Each line has its own silhouette. Rank adds length, engines and sweep.
+function airframe(g, P, wing, t, on, still, shape) {
+  const r = P.rank, spin = on ? abs(sin(t * 60)) : still ? 1 : 0.8, jet = r > 3, fat = { guns: 0.62, dist: 0.98 + r * 0.05, tricks: 0.56 }[P.line], L = { guns: 2.7 + r * 0.12, dist: 2.7 + r * 0.16, tricks: 2.2 + r * 0.1 }[P.line];
+  const prop = (x, y, R) => { g.fillStyle = '#5c3a28'; g.beginPath(); g.ellipse(x, y, 0.12, R * spin + 0.1, 0, 0, TAU); g.fill(); g.fillStyle = P.b; g.beginPath(); g.arc(x, y, 0.2, 0, TAU); g.fill(); };
+  const flame = (x, y, k) => { if (on) { g.fillStyle = '#ffb84d'; g.beginPath(); g.ellipse(x - k, y, k * (1 + 0.3 * sin(t * 50)), 0.24, 0, 0, TAU); g.fill(); } };
+  // tail
+  const sweep = jet ? 0.8 : 0.35; shape(P.b, [[-L + 0.9, -0.2], [-L - 0.1, -1.35 - r * 0.09], [-L - 0.1 + 0.75 - sweep * 0.3, -1.35 - r * 0.09], [-L + 1.7, -0.25]]); shape(P.b, [[-L + 0.9, 0], [-L - 0.35, 0.35], [-L + 0.3, 0.45], [-L + 1.5, 0.15]]);
+  if (jet) flame(-L, 0, 0.9);
+  // stunt planes get an upper wing, heavies an engine behind the hull
+  if (P.line === 'tricks') { g.strokeStyle = P.b; g.lineWidth = 0.12; g.beginPath(); g.moveTo(-0.4, -0.3); g.lineTo(-0.25, -2.15); g.moveTo(0.75, -0.3); g.lineTo(0.9, -2.15); g.stroke(); g.fillStyle = P.a; g.beginPath(); g.roundRect(-0.9, -2.35, 2.3, 0.32, 0.16); g.fill(); g.fillStyle = P.b; for (let i = 0; i < 3; i++) g.fillRect(-0.6 + i * 0.75, -2.35, 0.3, 0.32); }
+  // pilot under glass, open cockpit on rank 1
+  const cx = P.line === 'dist' ? L * 0.5 : 0.1, cy = -fat * 0.75; g.fillStyle = '#f3b98c'; g.beginPath(); g.arc(cx, cy - 0.32, 0.42, 0, TAU); g.fill(); g.fillStyle = '#7b3f24'; g.beginPath(); g.arc(cx - 0.03, cy - 0.38, 0.45, PI * 0.93, PI * 1.93); g.fill(); g.fillStyle = INK; g.fillRect(cx, cy - 0.46, 0.48, 0.22);
+  if (r > 1) { g.fillStyle = '#a7ecf799'; g.beginPath(); g.ellipse(cx, cy, P.line === 'dist' ? 0.8 : 1, 0.92, 0, PI, 0); g.fill(); }
+  // hull with shade and stripe
+  g.save(); g.beginPath(); g.moveTo(-L, -0.12); g.quadraticCurveTo(-L * 0.3, -fat * 1.15, L * 0.35, -fat * 0.92); g.quadraticCurveTo(L * (P.line === 'dist' ? 1.05 : 0.9), -fat * 0.7, L, P.line === 'guns' ? 0.1 : 0); g.quadraticCurveTo(L * 0.95, fat * 0.9, L * 0.2, fat * 0.95); g.quadraticCurveTo(-L * 0.5, fat * 0.9, -L, 0.18); g.closePath();
+  g.fillStyle = P.a; g.fill(); g.clip(); g.fillStyle = '#00000026'; g.fillRect(-L, fat * 0.3, L * 2, fat); g.fillStyle = P.b;
+  if (P.line === 'guns') { g.fillRect(-L * 0.55, -1, 0.34, 2); g.fillRect(-L * 0.35, -1, 0.2, 2); if (r === 2) { g.fillStyle = '#fff'; for (let i = 0; i < 5; i++) shape('#fff', [[L * 0.45 + i * 0.27, 0.18], [L * 0.45 + i * 0.27 + 0.27, 0.18], [L * 0.45 + i * 0.27 + 0.13, 0.48]]); g.fillStyle = INK; g.beginPath(); g.arc(L * 0.66, -0.15, 0.13, 0, TAU); g.fill(); } }
+  if (P.line === 'dist') { if (r === 3) for (const [x, y, k] of [[-1.5, -0.2, 0.55], [0.1, 0.3, 0.6], [1.5, -0.5, 0.42], [-0.4, -0.9, 0.35]]) { g.beginPath(); g.ellipse(x, y, k, k * 0.75, 0.4, 0, TAU); g.fill(); } else g.fillRect(-L, 0.02, L * 2, 0.24); g.fillStyle = '#17323a'; for (let i = 0; i < 3 + r; i++) { g.beginPath(); g.arc(-L * 0.5 + i * 0.42, -0.3, 0.12, 0, TAU); g.fill(); } }
+  if (P.line === 'tricks') for (let i = 0; i < 6; i++) shape(P.b, [[-L + i * 0.95, 1], [-L + i * 0.95 + 0.4, 1], [-L + i * 0.95 + 1.1, -1], [-L + i * 0.95 + 0.7, -1]]);
+  g.restore();
+  // near wing
+  const y0 = P.line === 'dist' ? 0.05 : 0.1, span = wing * (P.line === 'dist' ? 0.7 : 0.6), back = jet ? 1.1 : 0.35; shape(P.line === 'tricks' ? P.a : P.b, [[-0.7, y0], [1, y0], [0.75 - back, y0 + span], [-0.35 - back, y0 + span]]); shape('#ffffff55', [[-0.7, y0], [1, y0], [0.96, y0 + 0.12], [-0.68, y0 + 0.12]]);
+  if (P.line === 'dist') for (let i = 0; i < (r > 2 ? 2 : 1); i++) { const x = 0.7 - i * 1.1, y = y0 + span * (0.55 - i * 0.1); g.fillStyle = '#3f5560'; g.beginPath(); g.roundRect(x - 0.8, y, 1.3, 0.42, 0.2); g.fill(); if (jet) flame(x - 0.8, y + 0.2, 0.5); else prop(x + 0.55, y + 0.2, 0.7); }
+  else if (!jet) prop(L + 0.05, 0.02, P.line === 'guns' ? 1.15 : 1.05); else shape(P.b, [[L * 0.8, -0.16], [L + 0.5, 0.08], [L * 0.8, 0.2]]);
+  if (r === 1 || P.line === 'tricks') { g.fillStyle = '#2b2f36'; g.beginPath(); g.arc(0.6, fat + 0.35, 0.26, 0, TAU); g.fill(); g.fillRect(0.54, fat * 0.8, 0.12, 0.4); }
+  return y0 + span;
+}
 
 export class View {
   constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.fx = []; this.cam = null; this.shake = 0; this.t = 0; this.resize(); addEventListener('resize', () => this.resize()); }
@@ -116,6 +175,7 @@ export class View {
       if (b.kind === 'rocket') this.add({ k: 'bit', x: b.x, y: b.y, life: 0.35, col: '#fff', r: 0.6, g: 0 });
       const L = b.kind === 'rocket' ? 1.4 : 1.9; g.strokeStyle = col[b.kind]; g.lineWidth = max(3, (b.kind === 'rocket' ? 0.8 : 0.42) * s); g.lineCap = 'round'; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - cos(b.a) * L * s, Y + sin(b.a) * L * s); g.stroke(); g.lineCap = 'butt';
     }
+    for (const b of f.bombs) { g.save(); g.translate(this.sx(b.x), this.sy(b.y)); g.rotate(-Math.atan2(b.vy, b.vx)); g.scale(s, s); g.fillStyle = '#2b2f36'; g.beginPath(); g.ellipse(0, 0, 1.1, 0.5, 0, 0, TAU); g.fill(); g.fillStyle = '#f2543d'; g.fillRect(-1.3, -0.5, 0.4, 1); g.restore(); }
     if (f.beam && f.live) { const p = f.p, X = this.sx(p.x), Y = this.sy(p.y), a = f.beam.a, L = f.beam.len * s; for (const [c, w] of [['#ff7a3d', 1.1], ['#fff3b8', 0.45]]) { g.strokeStyle = c; g.lineWidth = max(2, w * s * (0.85 + 0.15 * sin(this.t * 50))); g.beginPath(); g.moveTo(X, Y); g.lineTo(X + cos(a) * L, Y - sin(a) * L); g.stroke(); } }
   }
   streak(f, dt) {
@@ -131,31 +191,9 @@ export class View {
     const X = this.sx(p.x) - cos(f.angle) * pull * max(this.cam.s, 7), Y = this.sy(p.y) + sin(f.angle) * pull * max(this.cam.s, 7);
     g.save(); g.translate(X, Y); if (p.inv > 0 && floor(this.t * 16) % 2) g.globalAlpha = 0.45;
     g.rotate(-rot); g.scale(k, k * (abs(flat) < 0.12 ? 0.12 : flat));
-    const wing = 1.5 + l('wings') * 0.13, engine = l('engine'), jet = l('jet'), feather = l('feather');
-    const shape = (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
-    // tail boom and fin
-    shape('#8c4a2f', [[-1.4, -0.25], [-3, -0.5], [-3, -0.2], [-1.4, 0.35]]); shape(l('slick') > 3 ? '#0d6f7c' : '#e8a13a', [[-2.5, -0.4], [-3.4, -1.65], [-2.9, -1.7], [-2, -0.4]]);
-    // far wing
-    shape('#c73d29', [[-0.4, -0.45], [0.6, -0.45], [0.2, -0.45 - wing * 0.55], [-0.5, -0.45 - wing * 0.55]]);
-    // pilot: scarf, head, helmet, goggles
-    g.strokeStyle = '#ffc93c'; g.lineWidth = 0.26; g.beginPath(); g.moveTo(-0.2, -1); g.quadraticCurveTo(-1, -1.25 + sin(this.t * 14) * 0.15, -1.7, -0.95 + sin(this.t * 11) * 0.25); g.stroke();
-    g.fillStyle = '#f3b98c'; g.beginPath(); g.arc(0.05, -1.35, 0.58, 0, TAU); g.fill(); g.fillStyle = '#7b3f24'; g.beginPath(); g.arc(0.02, -1.42, 0.62, PI * 0.93, PI * 1.93); g.lineTo(-0.35, -0.95); g.fill(); g.fillStyle = INK; g.fillRect(0.02, -1.56, 0.66, 0.34); g.fillStyle = '#8ff0ff'; g.fillRect(0.2, -1.5, 0.4, 0.22);
-    // bathtub hull
-    const tub = g.createLinearGradient(0, -0.8, 0, 0.9); tub.addColorStop(0, '#ffffff'); tub.addColorStop(1, l('armor') ? '#8da3ad' : '#b9d6dc'); g.fillStyle = tub;
-    g.beginPath(); g.moveTo(-2, -0.75); g.lineTo(2, -0.75); g.quadraticCurveTo(2.05, 0.85, 0.7, 0.85); g.lineTo(-1, 0.85); g.quadraticCurveTo(-1.9, 0.8, -2, -0.75); g.fill();
-    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-2.2, -0.95, 4.4, 0.34, 0.17); g.fill(); g.fillStyle = '#0d6f7c'; g.fillRect(-1.75, 0.02, 3.35, 0.24);
-    if (l('armor')) { g.fillStyle = '#5b717c'; for (let i = 0; i < l('armor'); i++) g.fillRect(-1.4 + i * 0.55, 0.36, 0.42, 0.34); }
-    if (l('belly')) { g.fillStyle = '#f2543d'; g.beginPath(); g.ellipse(-0.15, 0.95, 1.1, 0.13 + l('belly') * 0.045, 0, 0, TAU); g.fill(); } else { g.fillStyle = '#e8a13a'; for (const x of [-1, 0.75]) { g.beginPath(); g.arc(x, 0.98, 0.24, 0, TAU); g.fill(); } }
-    // engine
-    if (jet) { g.fillStyle = '#3f5560'; g.beginPath(); g.roundRect(-2.7, -0.55, 2, 0.8, 0.3); g.fill(); g.fillStyle = '#ff9a3d'; g.fillRect(-2.8, -0.42, 0.24, 0.55); }
-    if (engine) { g.fillStyle = '#e8a13a'; g.beginPath(); g.roundRect(1.8, -0.6, 0.75, 0.85, 0.2); g.fill(); const u = f.p.thrusting ? sin(this.t * 60) : mode === 'hangar' ? 1 : 0.8; g.fillStyle = '#5c3a28'; g.beginPath(); g.ellipse(2.7, -0.18, 0.13, 1.25 * abs(u) + 0.12, 0, 0, TAU); g.fill(); g.fillStyle = '#f2543d'; g.beginPath(); g.arc(2.7, -0.18, 0.22, 0, TAU); g.fill(); }
-    if (l('rato')) for (let i = 0; i < 2; i++) { g.fillStyle = i ? '#f2543d' : '#fff'; g.beginPath(); g.roundRect(-1.9, 0.5 + i * 0.36, 1.5, 0.3, 0.12); g.fill(); }
-    // near wing
-    g.fillStyle = '#f2543d'; g.beginPath(); g.moveTo(-0.75, -0.2); g.lineTo(0.85, -0.2); g.quadraticCurveTo(0.95, 0.1, 0.35, -0.2 + wing * 0.62); g.lineTo(-0.55, -0.2 + wing * 0.62); g.closePath(); g.fill(); g.fillStyle = '#ffc93c'; g.beginPath(); g.moveTo(-0.62, wing * 0.3); g.lineTo(0.55, wing * 0.3); g.lineTo(0.45, wing * 0.42); g.lineTo(-0.59, wing * 0.42); g.fill();
-    if (l('saw')) { g.strokeStyle = '#e4eef0'; g.lineWidth = 0.16; g.setLineDash([0.18, 0.12]); g.beginPath(); g.arc(-0.1, -0.2 + wing * 0.62, 0.55, 0, TAU); g.stroke(); g.setLineDash([]); }
-    if (l('rockets')) { g.fillStyle = '#fffaf0'; g.fillRect(-0.5, 0.5, 1.2, 0.24); g.fillStyle = '#f2543d'; g.fillRect(0.7, 0.5, 0.26, 0.24); }
+    paint(g, f.S.plane, save.lv, this.t, f.p.thrusting || p.boost > 0, mode === 'hangar');
     // turret follows the aim
-    g.save(); g.translate(1, -0.95); g.rotate(f.phase === 'air' ? rot * Math.sign(flat || 1) - f.aim : 0); g.fillStyle = { pea: '#3f5560', scatter: '#7a4a2c', cannon: '#2b2f36', arc: '#7a3fa0', laser: '#ffb02e' }[f.S.weapon]; const fat = f.S.weapon === 'cannon' ? 0.5 : f.S.weapon === 'scatter' ? 0.42 : 0.28; g.fillRect(0, -fat / 2, 1.35 + l('calibre') * 0.04, fat); g.beginPath(); g.arc(0, 0, 0.4, 0, TAU); g.fill(); g.restore();
+    g.save(); g.translate(1, f.S.plane === 'tub' ? -0.95 : -0.7); g.rotate(f.phase === 'air' ? rot * Math.sign(flat || 1) - f.aim : 0); g.fillStyle = { pea: '#3f5560', scatter: '#7a4a2c', cannon: '#2b2f36', arc: '#7a3fa0', laser: '#ffb02e' }[f.S.weapon]; const fat = f.S.weapon === 'cannon' ? 0.5 : f.S.weapon === 'scatter' ? 0.42 : 0.28; g.fillRect(0, -fat / 2, 1.35 + l('calibre') * 0.04, fat); g.beginPath(); g.arc(0, 0, 0.4, 0, TAU); g.fill(); g.restore();
     g.restore();
     if (l('wingman') && mode !== 'hangar' && f.phase !== 'aim') this.dot(p.x - 4, p.y + 3.5 + sin(this.t * 3) * 0.4, 1, '#0d6f7c', '#8ff0ff');
     if (p.shield) { g.strokeStyle = '#a7f3ff'; g.lineWidth = 3; g.globalAlpha = 0.8; g.beginPath(); g.arc(X, Y, 4.2 * k, 0, TAU); g.stroke(); g.globalAlpha = 1; }

@@ -1,13 +1,13 @@
 // Input, screens and the game loop.
-import { AREAS, NODES, NODE, BRANCHES, WEAPONS } from './data.js';
+import { AREAS, NODES, NODE, BRANCHES, WEAPONS, PLANES, PLANE, LINES } from './data.js';
 import { Flight, DT, stats, treeLevels, clamp } from './sim.js';
-import { load, level, price, missing, canBuy, buy, affordable, contractText, settle, fresh } from './progress.js';
-import { View, goal } from './render.js';
+import { load, level, price, missing, canBuy, buy, affordable, contractText, settle, fresh, owns, planeNeeds, researched, setResearch, canBuyPlane, buyPlane, mastery } from './progress.js';
+import { View, goal, paint } from './render.js';
 import { play, wake, sound } from './audio.js';
 
 const $ = id => document.getElementById(id), KEY = 'flight-fight', esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 const num = n => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : Math.round(n).toLocaleString('en-US');
-let save, flight, mode = 'hangar', tab = 'dist', sel = 'band', acc = 0, prev = 0, toastT = 0, hintT = 0;
+let save, flight, mode = 'hangar', tab = 'planes', sel = 'band', pick = 'tub', acc = 0, prev = 0, toastT = 0, hintT = 0;
 const view = new View($('view'));
 const inp = { angle: null, charge: false, aim: null, fire: false, trick: false }, keys = {}, ptr = { x: 0, y: 0, down: false, touch: false, id: null };
 
@@ -28,7 +28,9 @@ function hangar() {
 function shop() {
   $('money').textContent = num(save.money);
   $('areas').innerHTML = AREAS.map((a, i) => `<button id="area-${i}" data-area="${i}" aria-pressed="${i === save.area}" ${i >= save.open ? 'disabled' : ''}>${esc(a.name)}<small>${i >= save.open ? 'Beat ' + esc(AREAS[i - 1].boss) : 'Best ' + save.best[i] + ' m'}</small></button>`).join('');
-  $('tabs').innerHTML = BRANCHES.map(b => { const n = affordable(save, b.id); return `<button id="tab-${b.id}" role="tab" data-tab="${b.id}" aria-selected="${b.id === tab}" style="--c:var(--${b.id})">${b.name}${n ? `<em aria-label="${n} you can afford">${n}</em>` : ''}</button>`; }).join('');
+  const ready = PLANES.filter(p => canBuyPlane(save, p.id)).length + (!save.research && PLANES.some(p => !owns(save, p.id) && !researched(save, p.id) && !planeNeeds(save, p.id).length) ? 1 : 0);
+  $('tabs').innerHTML = `<button id="tab-planes" role="tab" data-tab="planes" aria-selected="${tab === 'planes'}" style="--c:var(--deep)">Planes${ready ? `<em>${ready}</em>` : ''}</button>` + BRANCHES.map(b => { const n = affordable(save, b.id); return `<button id="tab-${b.id}" role="tab" data-tab="${b.id}" aria-selected="${b.id === tab}" style="--c:var(--${b.id})">${b.name}${n ? `<em aria-label="${n} you can afford">${n}</em>` : ''}</button>`; }).join('');
+  if (tab === 'planes') return hangarTree();
   const list = NODES.filter(n => n.branch === tab), cols = Math.max(...list.map(n => n.col)) + 1, grid = $('grid');
   grid.style.setProperty('--c', `var(--${tab})`); grid.style.gridTemplateColumns = `repeat(${cols},minmax(128px,1fr))`; grid.style.gridTemplateRows = 'repeat(3,minmax(78px,1fr))';
   grid.innerHTML = '<svg aria-hidden="true"></svg>' + list.map(n => {
@@ -37,8 +39,34 @@ function shop() {
   }).join('');
   detail(); wires();
 }
+const wire = (a, b, on) => { const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + a.offsetHeight / 2, x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2; return `<path class="${on ? 'on' : ''}" d="M${x1} ${y1}H${x2 - 13}V${y2}H${x2}"/>`; };
+function hangarTree() {
+  const grid = $('grid'), rows = Object.keys(LINES);
+  grid.style.setProperty('--c', 'var(--deep)'); grid.style.gridTemplateColumns = 'repeat(6,minmax(136px,1fr))'; grid.style.gridTemplateRows = 'repeat(3,minmax(116px,1fr))';
+  grid.innerHTML = '<svg aria-hidden="true"></svg>' + PLANES.map(p => {
+    const own = owns(save, p.id), lock = planeNeeds(save, p.id).length, done = researched(save, p.id), rp = save.rp[p.id] || 0, m = mastery(save, p.id);
+    const state = own ? (save.plane === p.id ? 'Flying now' : 'Owned') : lock ? 'Locked' : done ? num(p.cost) : save.research === p.id ? `Research ${rp}/${p.rp}` : rp ? `Paused ${rp}/${p.rp}` : 'Research ' + num(p.rp);
+    return `<button id="plane-${p.id}" class="node plane ${save.plane === p.id ? 'max' : lock ? 'locked' : canBuyPlane(save, p.id) || save.research === p.id ? 'can' : ''} ${pick === p.id ? 'sel' : ''}" data-plane="${p.id}" style="--c:var(--${p.line || 'deep'});grid-area:${p.line ? rows.indexOf(p.line) + 1 : 2}/${p.rank + 1}"><canvas width="220" height="96" aria-hidden="true"></canvas>${p.name}<span class="${done && !own && !lock ? 'coin' : ''}">${state}</span>${own ? `<span class="pips" aria-label="Mastery ${m} of 5">${'<i class="on"></i>'.repeat(m)}${'<i></i>'.repeat(5 - m)}</span>` : `<span class="pips bar"><i style="width:${rp / (p.rp || 1) * 100}%"></i></span>`}</button>`;
+  }).join('');
+  for (const p of PLANES) { const g = $('plane-' + p.id).querySelector('canvas').getContext('2d'); g.translate(108, 58); g.scale(24, 24); if (planeNeeds(save, p.id).length) g.globalAlpha = 0.5; paint(g, p.id, {}, 0, false, true); }
+  planeDetail(); wires();
+}
+function planeDetail() {
+  const p = PLANE[pick], own = owns(save, pick), need = planeNeeds(save, pick), done = researched(save, pick), m = mastery(save, pick), aim = PLANE[save.research];
+  const about = p.line ? `Rank ${p.rank} ${LINES[p.line].name.toLowerCase()}: ${LINES[p.line].trait}.` : 'Where every career starts. No bonuses, but it floats.';
+  const info = own ? (m < 5 ? `Mastery ${m} of 5. Fly it to improve its bonuses.` : 'Fully mastered.') : done ? 'Researched and ready to buy.' : save.research === pick ? 'Every flight adds research. Planes from the same line, and the Bathtub, count in full. Others count half.' : aim ? `You are researching ${aim.name}.` : save.spare ? `${num(save.spare)} saved research points go to the plane you pick.` : 'Pick a plane, then fly to research it.';
+  $('detail').innerHTML = `<div><h2>${p.name}</h2><p>${esc(about)}</p>${!own && need.length ? `<p class="need">First ${esc(need.join(' and '))}</p>` : `<p>${esc(info)}</p>`}</div>`
+    + (own ? (save.plane === pick ? '' : '<button id="usePlane" class="go">Choose</button>') : need.length ? '' : done ? `<button id="buyPlane" class="go coin" ${canBuyPlane(save, pick) ? '' : 'disabled'}>${num(p.cost)}</button>` : save.research === pick ? '' : '<button id="research" class="go">Research</button>');
+}
+function planeAction(id) {
+  if (id === 'research') { if (!setResearch(save, pick)) return play('no'); play('charge'); }
+  if (id === 'usePlane') { save.plane = pick; play('charge'); }
+  if (id === 'buyPlane') { if (!buyPlane(save, pick)) return play('no'); play('win'); }
+  store(); flight = new Flight(save); if (id !== 'research') view.burst(0, flight.S.height, ['#ffc93c', '#fff', '#f2543d'], 26, 11, 0.4); shop(); $('plane-' + pick).focus({ preventScroll: true });
+}
 function wires() {
   const grid = $('grid'), svg = grid.querySelector('svg'); if (!svg) return;
+  if (tab === 'planes') { svg.innerHTML = PLANES.filter(p => p.prev).map(p => wire($('plane-' + p.prev), $('plane-' + p.id), owns(save, p.prev))).join(''); return; }
   svg.innerHTML = NODES.filter(n => n.branch === tab).flatMap(n => Object.entries(n.req).filter(([k]) => NODE[k].branch === tab).map(([k, v]) => {
     const a = $('node-' + k), b = $('node-' + n.id), x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + a.offsetHeight / 2, x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2;
     // same-column links run between top and bottom edges
@@ -48,7 +76,7 @@ function wires() {
 }
 function detail() {
   const n = NODE[sel], lv = level(save, sel), need = missing(save, sel), full = lv >= n.max, gun = WEAPONS[sel];
-  const S = stats(save.lv, save.weapon), info = tab === 'dist' ? `Launch speed ${Math.round(S.v0 * 3.6)} km/h, weight ${Math.round(S.mass * 100)} kg` : tab === 'guns' ? `Equipped: ${WEAPONS[save.weapon].name}` : tab === 'tricks' ? `Holds ${S.pocket} trick charges` : 'Style: ' + style();
+  const S = stats(save.lv, save.weapon, save.plane, mastery(save, save.plane)), info = tab === 'dist' ? `Launch speed ${Math.round(S.v0 * 3.6)} km/h, weight ${Math.round(S.mass * 100)} kg` : tab === 'guns' ? `Equipped: ${WEAPONS[save.weapon].name}` : tab === 'tricks' ? `Holds ${S.pocket} trick charges` : 'Style: ' + style();
   $('detail').innerHTML = `<div><h2>${n.name}${n.max > 1 ? ` <small>${lv}/${n.max}</small>` : ''}</h2><p>${esc(n.text)}</p>${need.length && !full ? `<p class="need">Needs ${esc(need.join(', '))}</p>` : `<p>${esc(info)}</p>`}</div>`
     + (gun && lv ? `<button id="equip" class="small">${save.weapon === sel ? 'Unequip' : 'Equip'}</button>` : '')
     + (full ? '' : `<button id="buy" class="go coin" ${canBuy(save, sel) ? '' : 'disabled'}>${num(price(save, sel))}</button>`);
@@ -64,14 +92,16 @@ function contracts() {
 $('shop').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; wake(); const d = b.dataset;
   if (d.area) { save.area = +d.area; store(); flight = new Flight(save); shop(); }
-  else if (d.tab) { tab = d.tab; sel = (NODES.find(n => n.branch === tab && canBuy(save, n.id)) || NODES.find(n => n.branch === tab)).id; $('tree').scrollTo(0, 0); shop(); $('tab-' + tab).focus({ preventScroll: true }); }
+  else if (d.tab) { tab = d.tab; if (tab !== 'planes') sel = (NODES.find(n => n.branch === tab && canBuy(save, n.id)) || NODES.find(n => n.branch === tab)).id; $('tree').scrollTo(0, 0); shop(); $('tab-' + tab).focus({ preventScroll: true }); }
   else if (d.node) { if (sel === d.node && canBuy(save, sel)) purchase(sel); else { sel = d.node; document.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n === b)); detail(); } }
+  else if (d.plane) { pick = d.plane; document.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n === b)); planeDetail(); }
+  else if (['research', 'usePlane', 'buyPlane'].includes(b.id)) planeAction(b.id);
   else if (b.id === 'buy') purchase(sel);
   else if (b.id === 'equip') { save.weapon = save.weapon === sel ? 'pea' : sel; store(); flight = new Flight(save); detail(); }
   else if (b.id === 'fly') takeoff();
   else if (b.id === 'soundBtn') { save.mute = !save.mute; mute(); store(); }
   else if (b.id === 'contractsBtn') { const h = $('contracts'); h.hidden = !h.hidden; b.setAttribute('aria-expanded', !h.hidden); contracts(); }
-  else if (b.id === 'wipe') { if (b.dataset.sure) { save = load(fresh()); mute(); store(); tab = 'dist'; sel = 'band'; hangar(); } else { b.dataset.sure = 1; b.textContent = 'Erase all progress? Press again'; } }
+  else if (b.id === 'wipe') { if (b.dataset.sure) { save = load(fresh()); mute(); store(); tab = 'planes'; sel = 'band'; pick = 'tub'; hangar(); } else { b.dataset.sure = 1; b.textContent = 'Erase all progress? Press again'; } }
 });
 const mute = () => { sound.muted = save.mute; $('soundBtn').textContent = save.mute ? 'Sound off' : 'Sound on'; };
 
@@ -85,10 +115,12 @@ function takeoff() {
 const hint = (t, s) => { $('hint').textContent = t; hintT = s; }, toast = (t, s = 1.3) => { $('toast').textContent = t; toastT = s; };
 function finish() {
   const r = flight.result(), res = settle(save, r); store(); mode = 'result'; ptr.down = false; $('hint').textContent = ''; $('toast').textContent = '';
+  const q = res.research; if (q.done) { tab = 'planes'; pick = q.target.id; }
+  const study = `<p class="${q.done ? 'new' : ''}">${q.done ? esc(q.target.name) + ' is researched. You can buy it now.' : `+${num(q.gained)} research${q.half ? ' (half, other plane line)' : ''}${q.target ? ', ' + esc(q.target.name) + ' ' + q.have + '/' + q.target.rp : ', saved until you pick a plane'}`}</p>${q.mastered ? `<p>${esc(PLANE[save.plane].name)} reached mastery ${q.mastered}.</p>` : ''}`;
   const bossLeft = flight.boss && !r.bossDown ? `<p class="new">${esc(flight.area.boss)} has ${Math.max(1, Math.ceil(r.bossHp / flight.area.bossHp * 100))}% health left. The damage stays for your next flight.</p>` : '';
   $('sheet').innerHTML = `<h2 id="sheetTitle">${r.bossDown ? esc(flight.area.boss) + ' is beaten!' : res.record ? 'New best, ' + Math.floor(r.count.dist) + ' m' : 'Flew ' + Math.floor(r.count.dist) + ' m'}</h2>
     ${res.unlocked ? `<p class="new">${esc(res.unlocked)} is open, with better pay and new upgrades.</p>` : save.won && r.bossDown && r.area === 3 ? '<p class="new">You beat the whole game. Keep flying to max out every tree.</p>' : ''}${bossLeft}
-    <dl>${res.lines.map(l => `<dt>${esc(l[0])}</dt><dd>${num(l[1])}</dd>`).join('')}<dt class="sum">Earned</dt><dd class="sum">${num(res.total)}</dd></dl>
+    <dl>${res.lines.map(l => `<dt>${esc(l[0])}</dt><dd>${num(l[1])}</dd>`).join('')}<dt class="sum">Earned</dt><dd class="sum">${num(res.total)}</dd></dl>${study}
     <div class="row"><button id="again" class="small">Fly again</button><button id="toShop" class="go">Upgrade</button></div>`;
   $('sheet').hidden = false; $('toShop').focus(); if (r.bossDown || res.record) play('win');
 }
@@ -190,7 +222,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function start(d) {
-  save = load(d && d.v === 1 ? d : local()); mute(); hangar();
+  save = load(d && d.v === 1 ? d : local()); pick = save.research || save.plane; mute(); hangar();
   new ResizeObserver(wires).observe($('grid')); document.fonts?.ready.then(wires); requestAnimationFrame(frame);
   if (location.hash === '#debug') window.game = { get save() { return save; }, set save(s) { save = load(s); hangar(); }, get flight() { return flight; }, view };
 }

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Flight, stats, launch, predict } from '../js/sim.js';
-import { NODES, NODE, AREAS, BRANCHES } from '../js/data.js';
-import { load, buy, price, canBuy, settle, missing } from '../js/progress.js';
+import { NODES, NODE, AREAS, BRANCHES, PLANES } from '../js/data.js';
+import { load, buy, price, canBuy, settle, missing, setResearch, buyPlane, planeNeeds, mastery, researched } from '../js/progress.js';
 import { campaign, bestAngle, flyOnce } from './bot.js';
 
 test('upgrade tree is well formed and fully reachable', () => {
@@ -74,7 +74,24 @@ test('each playstyle can finish the game', () => {
 });
 test('even a badly timed first launch affords an upgrade', () => {
   for (let i = 0; i < 40; i++) {
-    const s = load(null); s.contracts = []; const f = new Flight(s, i); while (f.phase === 'aim') f.step({ angle: 0.2 + i / 45, charge: f.power < 1 }); while (!f.over) f.step({ trick: f.t > 1.5 });
+    const s = load(null); s.contracts = []; const f = new Flight(s, i); while (f.phase === 'aim') f.step({ angle: 0.05 + i / 32, charge: f.power < 1 }); while (!f.over) f.step({ trick: f.t > 1.5 });
     settle(s, f.result()); assert.ok(s.money >= 20, `seed ${i} earned ${s.money}`);
   }
+});
+test('planes: research, then buy, with line and rank gates', () => {
+  const s = load(null), r = n => ({ area: 0, lines: [], count: { dist: n, kills: 0, tricks: 0 }, bossDown: false, bossHp: null });
+  assert.equal(setResearch(s, 'guns2'), false); assert.ok(setResearch(s, 'guns1'));
+  s.money = 1e9; assert.equal(buyPlane(s, 'guns1'), false);
+  settle(s, r(3000)); assert.ok(researched(s, 'guns1')); assert.ok(s.spare > 0, 'extra points are kept');
+  assert.ok(buyPlane(s, 'guns1')); assert.equal(s.plane, 'guns1');
+  s.spare = 0; setResearch(s, 'dist1'); assert.ok(settle(s, r(100)).research.half);
+  s.planes.push('guns2'); assert.ok(planeNeeds(s, 'guns3').some(t => t.includes('rank 2'))); s.planes.push('dist1', 'dist2'); assert.equal(planeNeeds(s, 'guns3').length, 0);
+  s.xp.guns1 = 1e6; assert.equal(mastery(s, 'guns1'), 5);
+});
+test('each plane beats the one before it in its own line', () => {
+  for (const p of PLANES.filter(p => p.prev)) { const a = stats({}, 'pea', p.prev), b = stats({}, 'pea', p.id), k = { guns: 'dmg', dist: 'fans', tricks: 'stunt' }[p.line]; assert.ok(b[k] > a[k], p.id); assert.ok(bestAngle(b).reach > bestAngle(a).reach, p.id + ' reach'); }
+});
+test('saves from before planes existed still load', () => {
+  const s = load({ v: 1, money: 50, lv: { band: 2 }, open: 1, area: 0, runs: 4 }); assert.equal(s.plane, 'tub'); assert.deepEqual(s.planes, ['tub']); assert.equal(s.lv.band, 2);
+  assert.equal(load({ v: 1, plane: 'guns5', planes: ['nope'], research: 'x' }).plane, 'tub');
 });
